@@ -18,12 +18,17 @@ from backend.anvaya.services.source_registry import seed_source_registry
 from backend.anvaya.api.data_readiness import data_readiness_blueprint
 from backend.anvaya.api.m3 import m3_blueprint
 from backend.anvaya.services.auth import seed_users
+from backend.anvaya.services.generator import generate
 from backend.anvaya.platform.catalyst_appsail import configure_catalyst_appsail_runtime
 from backend.anvaya.platform.factory import capability_summary, select_platform_adapters, validate_platform_config
 
 
 def create_app(config_name: str | None = None, config_override: dict | None = None) -> Flask:
     frontend_dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+    # Vite emits hashed CSS/JavaScript into ``frontend/dist/assets``.  Flask's
+    # static endpoint owns the ``/assets`` prefix, so it must point at that
+    # directory rather than the distribution root; otherwise it returns the
+    # API JSON 404 handler for asset requests.
     app = Flask(__name__, static_folder=str(frontend_dist / "assets"), static_url_path="/assets")
 
     selected: type[Config] = config_for(config_name)
@@ -73,6 +78,15 @@ def create_app(config_name: str | None = None, config_override: dict | None = No
         repository.initialize()
         seed_source_registry(repository, app.config)
         seed_users(repository, app.config["DEMO_PASSWORD"])
+        # A Custom Runtime container has ephemeral local SQLite storage.  The
+        # public datathon demo must therefore initialise its declared
+        # synthetic fixture on first boot, otherwise a healthy deployment
+        # contains no FIRs to search or inspect.  This runs only in explicit
+        # public-demo mode and only when the local database is empty.
+        if app.config["PUBLIC_DEMO_MODE"]:
+            case_count = repository.connection.execute("SELECT COUNT(*) AS total FROM cases").fetchone()["total"]
+            if case_count == 0:
+                generate(repository, app.config, "test")
 
     app.extensions["repository"] = repository
     adapters = select_platform_adapters(app.config, repository)
