@@ -71,7 +71,8 @@ try {
 
     $sessionSecret = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 48 | ForEach-Object { [char]$_ })
     $demoPassword = -join ((48..57) + (65..90) + (97..122) | Get-Random -Count 32 | ForEach-Object { [char]$_ })
-    docker rm -f $containerName 2>$null | Out-Null
+    $existingContainerId = docker ps -aq --filter "name=^/$containerName$"
+    if ($existingContainerId) { docker rm -f $containerName | Out-Null }
     Invoke-Checked "Starting local production smoke container" {
         docker run -d --name $containerName -p 8000:5000 `
           -e ANVAYA_ENV=production `
