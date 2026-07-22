@@ -2,6 +2,7 @@ import {useState,type ReactNode} from 'react'
 import {m3Api,type Investigation,type Source,type User} from '../../api/m3'
 import {JourneyStepper,useLanguage,type JourneyStage,type TranslationKey} from '../../components/ui'
 import {SourcePassportDrawer} from './SourcePassportDrawer'
+import {CaseIntelligence} from '../m5/IntelligencePanel'
 
 const accounts=[['Investigator','investigator.demo'],['Crime Analyst','analyst.demo'],['Supervisor','supervisor.demo']] as const
 const examples=['Find unresolved chain snatching at SYN-STN-01','ಬಗೆಹರಿಯದ ಸರಗಳ್ಳತನ ಜಯನಗರ ತೋರಿಸಿ','Last three months alli Jayanagar hatra similar unresolved chain-snatching cases show maadi.']
@@ -151,7 +152,7 @@ export function InvestigationExperience(){
 
     {related&&<RelatedCasesPanel data={related} onOpen={(caseId)=>void openCase(caseId)}/>}
     {firGraph&&<FirRelationshipGraph data={firGraph} onOpen={(caseId)=>void openCase(caseId)}/>}
-    {detail&&<><Case360Workspace detail={detail} onPassport={(id)=>void openPassport(id)}/><BriefDownloadCard investigation={inv} detail={detail} sourceCount={selected.length} busy={busy} onDownload={()=>void call('brief-pdf',()=>m3Api.briefPdf(inv.id,(detail.case||detail.overview).id))}/><RecordAssurancePanel data={detail.assurance} canResolve={user.role==='SUPERVISOR'} onUpdate={(findingId,status)=>{const caseId=(detail.case||detail.overview).id;void call('assurance',()=>m3Api.updateFirAssurance(inv.id,caseId,findingId,{status})).then(()=>m3Api.firAssurance(inv.id,caseId)).then(data=>{if(data)setDetail({...detail,assurance:data,data_quality:data.findings,trust_issues:data.findings})})}}/></>}
+    {detail&&<><Case360Workspace detail={detail} onPassport={(id)=>void openPassport(id)}/><RecordAssurancePanel data={detail.assurance} canResolve={user.role==='SUPERVISOR'} onUpdate={(findingId,status)=>{const caseId=(detail.case||detail.overview).id;void call('assurance',()=>m3Api.updateFirAssurance(inv.id,caseId,findingId,{status})).then(()=>m3Api.firAssurance(inv.id,caseId)).then(data=>{if(data)setDetail({...detail,assurance:data,data_quality:data.findings,trust_issues:data.findings})})}}/><CaseIntelligence investigation={inv} caseId={(detail.case||detail.overview).id} candidateIds={results.map(r=>r.case_id||r.id)} onPrioritise={()=>setStage('PRIORITISE')}/><BriefDownloadCard investigation={inv} detail={detail} sourceCount={selected.length} busy={busy} onDownload={()=>{setStage('REPORT');void call('brief-pdf',()=>m3Api.briefPdf(inv.id,(detail.case||detail.overview).id))}}/></>}
     {passport&&<SourcePassportDrawer passport={passport} onClose={()=>setPassport(null)}/>}
    </>}
    {error&&<p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
