@@ -122,6 +122,15 @@ const dictionary={
   guided_demo:'Guided demo',
   guided_running:'Guided demo',
   graph_diagram:'Relationship diagram',
+  nav_benchmark:'Benchmark',
+  bench_title:'Evaluation & Definition of Done',
+  bench_hint:'Runs the golden synthetic benchmark live against the backend to prove retrieval, multilingual interpretation, explainability and safety boundaries. No real data is used.',
+  bench_run:'Run all checks',
+  bench_running:'Running checks…',
+  bench_login_first:'Log in on the Investigate tab first, then return here to run the live benchmark.',
+  bench_passed:'passed',
+  bench_expectation:'Expectation',
+  bench_observed:'Observed',
  },
  kn:{
   tagline:'ಕೇಳಿ. ಅನ್ವೇಷಿಸಿ. ಪರಿಶೀಲಿಸಿ. ಸಂಕ್ಷೇಪಿಸಿ.',
@@ -236,6 +245,15 @@ const dictionary={
   guided_demo:'ಮಾರ್ಗದರ್ಶಿ ಡೆಮೊ',
   guided_running:'ಮಾರ್ಗದರ್ಶಿ ಡೆಮೊ',
   graph_diagram:'ಸಂಬಂಧ ರೇಖಾಚಿತ್ರ',
+  nav_benchmark:'ಬೆಂಚ್‌ಮಾರ್ಕ್',
+  bench_title:'ಮೌಲ್ಯಮಾಪನ ಮತ್ತು ಡೆಫಿನಿಷನ್ ಆಫ್ ಡನ್',
+  bench_hint:'ಹಿಂಪಡೆಯುವಿಕೆ, ಬಹುಭಾಷಾ ವ್ಯಾಖ್ಯಾನ, ವಿವರಣಾತ್ಮಕತೆ ಮತ್ತು ಸುರಕ್ಷತಾ ಗಡಿಗಳನ್ನು ಸಾಬೀತುಪಡಿಸಲು ಗೋಲ್ಡನ್ ಕೃತಕ ಬೆಂಚ್‌ಮಾರ್ಕ್ ಅನ್ನು ನೇರವಾಗಿ ಚಲಾಯಿಸುತ್ತದೆ. ನೈಜ ಡೇಟಾ ಬಳಸುವುದಿಲ್ಲ.',
+  bench_run:'ಎಲ್ಲಾ ಪರಿಶೀಲನೆಗಳನ್ನು ಚಲಾಯಿಸಿ',
+  bench_running:'ಪರಿಶೀಲನೆಗಳು ನಡೆಯುತ್ತಿವೆ…',
+  bench_login_first:'ಮೊದಲು Investigate ಟ್ಯಾಬ್‌ನಲ್ಲಿ ಲಾಗಿನ್ ಆಗಿ, ನಂತರ ಇಲ್ಲಿ ಬೆಂಚ್‌ಮಾರ್ಕ್ ಚಲಾಯಿಸಿ.',
+  bench_passed:'ಉತ್ತೀರ್ಣ',
+  bench_expectation:'ನಿರೀಕ್ಷೆ',
+  bench_observed:'ಗಮನಿಸಲಾಗಿದೆ',
  },
 } as const
 
@@ -259,11 +277,11 @@ export function LanguageToggle(){
  </div>
 }
 
-export type ViewId='investigate'|'reports'|'data'
+export type ViewId='investigate'|'reports'|'data'|'benchmark'
 
 export function PrimaryNav({current,onSelect}:{current:ViewId;onSelect:(view:ViewId)=>void}){
  const {t}=useLanguage()
- const items:Array<{id:ViewId;key:TranslationKey}>=[{id:'investigate',key:'nav_investigate'},{id:'reports',key:'nav_reports'},{id:'data',key:'nav_data'}]
+ const items:Array<{id:ViewId;key:TranslationKey}>=[{id:'investigate',key:'nav_investigate'},{id:'reports',key:'nav_reports'},{id:'data',key:'nav_data'},{id:'benchmark',key:'nav_benchmark'}]
  return <nav className="mb-6 flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm" aria-label="Primary">{items.map(item=><button key={item.id} type="button" aria-current={current===item.id?'page':undefined} onClick={()=>onSelect(item.id)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${current===item.id?'bg-navy-950 text-white':'text-slate-600 hover:bg-slate-100'}`}>{t(item.key)}</button>)}</nav>
 }
 
