@@ -119,6 +119,9 @@ const dictionary={
   action_why_order:'Why this order',
   limitations:'Limitations',
   sources:'Source references',
+  guided_demo:'Guided demo',
+  guided_running:'Guided demo',
+  graph_diagram:'Relationship diagram',
  },
  kn:{
   tagline:'ಕೇಳಿ. ಅನ್ವೇಷಿಸಿ. ಪರಿಶೀಲಿಸಿ. ಸಂಕ್ಷೇಪಿಸಿ.',
@@ -230,6 +233,9 @@ const dictionary={
   action_why_order:'ಈ ಕ್ರಮ ಏಕೆ',
   limitations:'ಮಿತಿಗಳು',
   sources:'ಮೂಲ ಉಲ್ಲೇಖಗಳು',
+  guided_demo:'ಮಾರ್ಗದರ್ಶಿ ಡೆಮೊ',
+  guided_running:'ಮಾರ್ಗದರ್ಶಿ ಡೆಮೊ',
+  graph_diagram:'ಸಂಬಂಧ ರೇಖಾಚಿತ್ರ',
  },
 } as const
 
