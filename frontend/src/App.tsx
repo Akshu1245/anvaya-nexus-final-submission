@@ -6,12 +6,14 @@ import {ApplicationShell,PrimaryNav,type ViewId} from './components/ui'
 
 function Workspace() {
   const [view, setView] = useState<ViewId>('investigate')
+  const [mounted, setMounted] = useState<Record<ViewId, boolean>>({investigate: true, reports: false, data: false})
+  const select = (next: ViewId) => { setView(next); setMounted(prev => ({...prev, [next]: true})) }
   return (
     <>
-      <PrimaryNav current={view} onSelect={setView} />
-      {view === 'investigate' && <InvestigationExperience />}
-      {view === 'reports' && <ReportConsole />}
-      {view === 'data' && <DataReadinessPage />}
+      <PrimaryNav current={view} onSelect={select} />
+      <div className={view !== 'investigate' ? 'hidden' : undefined}><InvestigationExperience /></div>
+      {mounted.reports && <div className={view !== 'reports' ? 'hidden' : undefined}><ReportConsole /></div>}
+      {mounted.data && <div className={view !== 'data' ? 'hidden' : undefined}><DataReadinessPage /></div>}
     </>
   )
 }
