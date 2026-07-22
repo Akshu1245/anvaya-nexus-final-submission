@@ -85,6 +85,9 @@ const dictionary={
   masked:'Masked / access-limited',
   full_permitted:'Full permitted detail',
   language:'Language',
+  nav_investigate:'Investigate',
+  nav_reports:'Reports & Review',
+  nav_data:'Data Import',
  },
  kn:{
   tagline:'ಕೇಳಿ. ಅನ್ವೇಷಿಸಿ. ಪರಿಶೀಲಿಸಿ. ಸಂಕ್ಷೇಪಿಸಿ.',
@@ -162,6 +165,9 @@ const dictionary={
   masked:'ಮರೆಮಾಚಲಾಗಿದೆ / ಪ್ರವೇಶ ಸೀಮಿತ',
   full_permitted:'ಪೂರ್ಣ ಅನುಮತಿ ವಿವರ',
   language:'ಭಾಷೆ',
+  nav_investigate:'ತನಿಖೆ',
+  nav_reports:'ವರದಿ ಮತ್ತು ವಿಮರ್ಶೆ',
+  nav_data:'ಡೇಟಾ ಆಮದು',
  },
 } as const
 
@@ -183,6 +189,14 @@ export function LanguageToggle(){
  return <div className="flex items-center gap-1 rounded-full border border-teal-300/40 bg-white/5 p-0.5" role="group" aria-label={t('language')}>
   {options.map(option=><button key={option.id} type="button" aria-pressed={lang===option.id} onClick={()=>setLang(option.id)} className={`rounded-full px-3 py-1 text-xs font-semibold transition ${lang===option.id?'bg-teal-500 text-white':'text-teal-100 hover:bg-white/10'}`}>{option.label}</button>)}
  </div>
+}
+
+export type ViewId='investigate'|'reports'|'data'
+
+export function PrimaryNav({current,onSelect}:{current:ViewId;onSelect:(view:ViewId)=>void}){
+ const {t}=useLanguage()
+ const items:Array<{id:ViewId;key:TranslationKey}>=[{id:'investigate',key:'nav_investigate'},{id:'reports',key:'nav_reports'},{id:'data',key:'nav_data'}]
+ return <nav className="mb-6 flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm" aria-label="Primary">{items.map(item=><button key={item.id} type="button" aria-current={current===item.id?'page':undefined} onClick={()=>onSelect(item.id)} className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${current===item.id?'bg-navy-950 text-white':'text-slate-600 hover:bg-slate-100'}`}>{t(item.key)}</button>)}</nav>
 }
 
 const stageOrder:JourneyStage[]=['ASK','DISCOVER','VERIFY','PRIORITISE','REPORT']
