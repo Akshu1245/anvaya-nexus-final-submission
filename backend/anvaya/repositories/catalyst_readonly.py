@@ -99,6 +99,21 @@ class CatalystReadOnlyRepository(Repository):
         rows = self._gateway.read(CatalystQueryName.CASE_360_EVIDENCE, {"case_id": case_id})
         return self._scoped_rows(rows, "case_id", case_id, "id", ordering=("id",))
 
+    def list_case_360_documents(self, case_id: str) -> list[dict[str, Any]]:
+        return []
+
+    def list_case_360_exhibits(self, case_id: str, include_blob: bool = False) -> list[dict[str, Any]]:
+        return []
+
+    def find_case_exhibit(self, exhibit_id: str) -> dict[str, Any] | None:
+        return None
+
+    def list_case_person_statements(self, case_id: str) -> list[dict[str, Any]]:
+        return []
+
+    def list_exhibit_custody_events(self, exhibit_id: str) -> list[dict[str, Any]]:
+        return []
+
     def list_case_360_forensics(self, case_id: str) -> list[dict[str, Any]]:
         rows = self._gateway.read(CatalystQueryName.CASE_360_FORENSICS, {"case_id": case_id})
         return self._scoped_rows(rows, "case_id", case_id, "id", ordering=("id",))

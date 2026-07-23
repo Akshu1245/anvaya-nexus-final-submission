@@ -538,6 +538,47 @@ class SQLiteRepository(Repository):
             "SELECT * FROM evidence_records WHERE case_id=? ORDER BY id", (case_id,)
         )]
 
+    def list_case_360_documents(self, case_id: str) -> list[dict[str, Any]]:
+        try:
+            return [dict(row) for row in self._connection.execute(
+                "SELECT id,case_id,document_type,status,source_record_id,title,issued_at,linked_exhibit_id FROM documents WHERE case_id=? ORDER BY id",
+                (case_id,),
+            )]
+        except Exception:
+            return [dict(row) for row in self._connection.execute(
+                "SELECT id,case_id,document_type,status,source_record_id FROM documents WHERE case_id=? ORDER BY id",
+                (case_id,),
+            )]
+
+    def list_case_360_exhibits(self, case_id: str, include_blob: bool = False) -> list[dict[str, Any]]:
+        columns = "id,case_id,evidence_id,exhibit_code,filename,mime_type,sha256,byte_size,collected_at,collected_by_ref,chain_status,caption,sensitivity,source_record_id,created_at"
+        if include_blob:
+            columns += ",content_blob"
+        try:
+            kind_columns = columns.replace("created_at", "exhibit_kind,created_at") if "exhibit_kind" not in columns else columns
+            return [dict(row) for row in self._connection.execute(
+                f"SELECT {kind_columns} FROM evidence_exhibits WHERE case_id=? ORDER BY exhibit_code,id",
+                (case_id,),
+            )]
+        except Exception:
+            return [dict(row) for row in self._connection.execute(
+                f"SELECT {columns} FROM evidence_exhibits WHERE case_id=? ORDER BY exhibit_code,id",
+                (case_id,),
+            )]
+
+    def find_case_exhibit(self, exhibit_id: str) -> dict[str, Any] | None:
+        try:
+            row = self._connection.execute(
+                "SELECT id,case_id,evidence_id,exhibit_code,filename,mime_type,sha256,byte_size,collected_at,collected_by_ref,chain_status,caption,sensitivity,source_record_id,created_at,exhibit_kind,content_blob FROM evidence_exhibits WHERE id=?",
+                (exhibit_id,),
+            ).fetchone()
+        except Exception:
+            row = self._connection.execute(
+                "SELECT id,case_id,evidence_id,exhibit_code,filename,mime_type,sha256,byte_size,collected_at,collected_by_ref,chain_status,caption,sensitivity,source_record_id,created_at,content_blob FROM evidence_exhibits WHERE id=?",
+                (exhibit_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
     def list_case_360_forensics(self, case_id: str) -> list[dict[str, Any]]:
         return [dict(row) for row in self._connection.execute(
             "SELECT * FROM forensic_events WHERE case_id=? ORDER BY id", (case_id,)
@@ -585,6 +626,32 @@ class SQLiteRepository(Repository):
         self, case_id: str, source_system_ids: Sequence[str] | None = None
     ) -> list[dict[str, Any]]:
         return self.list_case_person_roles(case_id, source_system_ids=source_system_ids)
+
+    def list_case_person_statements(self, case_id: str) -> list[dict[str, Any]]:
+        if not self._has_column("case_person_statements", "id"):
+            return []
+        sql = (
+            "SELECT s.id,s.case_id,s.case_person_role_id,s.statement_type,s.recorded_at,s.body_text,"
+            "s.source_record_id,s.created_at,cpr.role,cpr.role_sequence,cpr.person_id,p.display_name "
+            "FROM case_person_statements s JOIN case_person_roles cpr ON cpr.id=s.case_person_role_id "
+            "JOIN persons p ON p.id=cpr.person_id WHERE s.case_id=? ORDER BY s.recorded_at,s.id LIMIT 50"
+        )
+        return [dict(row) for row in self._connection.execute(sql, (case_id,))]
+
+    def list_exhibit_custody_events(self, exhibit_id: str) -> list[dict[str, Any]]:
+        if not self._has_column("evidence_custody_events", "id"):
+            return []
+        return [dict(row) for row in self._connection.execute(
+            "SELECT id,exhibit_id,sequence,event_type,event_at,custodian_ref,seal_ref,source_record_id,created_at "
+            "FROM evidence_custody_events WHERE exhibit_id=? ORDER BY sequence,id LIMIT 20",
+            (exhibit_id,),
+        )]
+
+    def _has_column(self, table: str, column: str) -> bool:
+        try:
+            return column in {row[1] for row in self._connection.execute(f"PRAGMA table_info({table})")}
+        except sqlite3.OperationalError:
+            return False
 
     def search_case_people_name(
         self, name: str, role: str | None, source_system_ids: Sequence[str], limit: int
@@ -802,17 +869,34 @@ class SQLiteRepository(Repository):
     def list_police_unit_types(self, active_only: bool = True) -> list[dict[str, Any]]: return self._catalog_list("police_unit_types", active_only, "code,id", limit=20)
 
     def find_case_organisation(self, case_id: str) -> dict[str, Any] | None:
-        row = self._connection.execute("""
-          SELECT c.id AS case_id,c.state_id,c.canonical_district_id,c.police_unit_id,c.registering_officer_id,c.court_id,
-            s.code AS state_code,s.name AS state_name,s.active AS state_active,
-            d.code AS district_code,d.name AS district_name,d.active AS district_active,
-            u.code AS unit_code,u.name AS unit_name,u.active AS unit_active,ut.code AS unit_type_code,ut.name AS unit_type_name,
-            e.employee_code,e.display_name AS officer_name,e.active AS officer_active,r.code AS rank_code,r.name AS rank_name,
-            pd.code AS designation_code,pd.name AS designation_name,co.code AS court_code,co.name AS court_name,co.active AS court_active
-          FROM cases c LEFT JOIN states s ON s.id=c.state_id LEFT JOIN districts d ON d.id=c.canonical_district_id
-          LEFT JOIN police_units u ON u.id=c.police_unit_id LEFT JOIN police_unit_types ut ON ut.id=u.unit_type_id
-          LEFT JOIN police_employees e ON e.id=c.registering_officer_id LEFT JOIN police_ranks r ON r.id=e.rank_id
-          LEFT JOIN police_designations pd ON pd.id=e.designation_id LEFT JOIN courts co ON co.id=c.court_id WHERE c.id=?""", (case_id,)).fetchone()
+        try:
+            row = self._connection.execute("""
+              SELECT c.id AS case_id,c.state_id,c.canonical_district_id,c.police_unit_id,c.registering_officer_id,c.investigating_officer_id,c.court_id,
+                s.code AS state_code,s.name AS state_name,s.active AS state_active,
+                d.code AS district_code,d.name AS district_name,d.active AS district_active,
+                u.code AS unit_code,u.name AS unit_name,u.active AS unit_active,ut.code AS unit_type_code,ut.name AS unit_type_name,
+                e.employee_code,e.display_name AS officer_name,e.active AS officer_active,r.code AS rank_code,r.name AS rank_name,
+                pd.code AS designation_code,pd.name AS designation_name,co.code AS court_code,co.name AS court_name,co.active AS court_active,
+                io.employee_code AS investigating_employee_code,io.display_name AS investigating_officer_name,io.active AS investigating_officer_active,
+                ir.code AS investigating_rank_code,ir.name AS investigating_rank_name
+              FROM cases c LEFT JOIN states s ON s.id=c.state_id LEFT JOIN districts d ON d.id=c.canonical_district_id
+              LEFT JOIN police_units u ON u.id=c.police_unit_id LEFT JOIN police_unit_types ut ON ut.id=u.unit_type_id
+              LEFT JOIN police_employees e ON e.id=c.registering_officer_id LEFT JOIN police_ranks r ON r.id=e.rank_id
+              LEFT JOIN police_designations pd ON pd.id=e.designation_id LEFT JOIN courts co ON co.id=c.court_id
+              LEFT JOIN police_employees io ON io.id=c.investigating_officer_id LEFT JOIN police_ranks ir ON ir.id=io.rank_id
+              WHERE c.id=?""", (case_id,)).fetchone()
+        except Exception:
+            row = self._connection.execute("""
+              SELECT c.id AS case_id,c.state_id,c.canonical_district_id,c.police_unit_id,c.registering_officer_id,c.court_id,
+                s.code AS state_code,s.name AS state_name,s.active AS state_active,
+                d.code AS district_code,d.name AS district_name,d.active AS district_active,
+                u.code AS unit_code,u.name AS unit_name,u.active AS unit_active,ut.code AS unit_type_code,ut.name AS unit_type_name,
+                e.employee_code,e.display_name AS officer_name,e.active AS officer_active,r.code AS rank_code,r.name AS rank_name,
+                pd.code AS designation_code,pd.name AS designation_name,co.code AS court_code,co.name AS court_name,co.active AS court_active
+              FROM cases c LEFT JOIN states s ON s.id=c.state_id LEFT JOIN districts d ON d.id=c.canonical_district_id
+              LEFT JOIN police_units u ON u.id=c.police_unit_id LEFT JOIN police_unit_types ut ON ut.id=u.unit_type_id
+              LEFT JOIN police_employees e ON e.id=c.registering_officer_id LEFT JOIN police_ranks r ON r.id=e.rank_id
+              LEFT JOIN police_designations pd ON pd.id=e.designation_id LEFT JOIN courts co ON co.id=c.court_id WHERE c.id=?""", (case_id,)).fetchone()
         return dict(row) if row else None
 
     def find_source_passport_record(self, source_record_id: str) -> dict[str, Any] | None:
@@ -843,6 +927,16 @@ class SQLiteRepository(Repository):
             "AND sr.source_system_id IN (" + source_placeholders + ") ORDER BY e.id"
         )
         return [dict(row) for row in self._connection.execute(sql, (case_id, *request.source_system_ids))]
+
+    def list_modus_operandi_features(self) -> list[dict[str, Any]]:
+        rows = self._connection.execute(
+            "SELECT case_id, value, source_record_id FROM case_dna_features "
+            "WHERE feature_type='MODUS_OPERANDI' ORDER BY case_id, value"
+        )
+        return [
+            {"case_id": row["case_id"], "value": row["value"], "source_record_id": row["source_record_id"]}
+            for row in rows
+        ]
 
     def find_evidence_graph_case(self, request: EvidenceGraphRequest) -> dict[str, Any] | None:
         row = self._connection.execute("SELECT * FROM cases WHERE id=?", (request.case_id,)).fetchone()
@@ -1039,7 +1133,14 @@ class SQLiteRepository(Repository):
 
     def initialize(self) -> None:
         migrations = Path(__file__).resolve().parents[1] / "migrations"
+        # The two files below are historical superseded drafts.  Their domain
+        # objects are consolidated by the canonical FIR migrations and 016;
+        # leaving them in the archive preserves provenance without letting a
+        # duplicate numeric prefix silently decide which schema is installed.
+        superseded = {"005_official_fir_domain.sql", "006_nexus_workflow.sql"}
         for migration in sorted(migrations.glob("[0-9][0-9][0-9]_*.sql")):
+            if migration.name in superseded:
+                continue
             version = int(migration.name[:3])
             try:
                 applied = self._connection.execute("SELECT 1 FROM schema_versions WHERE version=?", (version,)).fetchone()
@@ -1076,8 +1177,9 @@ class SQLiteRepository(Repository):
             "arrest_surrender_events", "arrest_accused_links", "chargesheets",
             "states", "districts", "police_unit_types", "police_units", "police_ranks", "police_designations", "police_employees", "courts",
             "aliases", "organisations", "phones", "devices", "vehicles", "locations", "documents",
-            "evidence_records", "forensic_events", "public_context", "entity_edges", "case_dna_features",
+            "evidence_records", "evidence_exhibits", "forensic_events", "public_context", "entity_edges", "case_dna_features",
             "trust_issues", "import_jobs", "import_failures",
+            "case_person_statements", "evidence_custody_events",
             "users", "sessions", "investigations", "investigation_messages", "audit_events",
         }
         if table not in allowed:

@@ -7,7 +7,7 @@ class QueryFilters(BaseModel):
     offence:str|None=None;location:str|None=None;date_from:date|None=None;date_to:date|None=None
     status:str|None=None;case_identifier:str|None=None;phone:str|None=None;imei:str|None=None;vehicle_registration:str|None=None
     person_name:str|None=Field(default=None,min_length=1,max_length=80)
-    person_role:Literal['COMPLAINANT','VICTIM','ACCUSED']|None=None
+    person_role:Literal['COMPLAINANT','VICTIM','ACCUSED','WITNESS']|None=None
     act_id:str|None=Field(default=None,min_length=1,max_length=64,pattern=r'^[A-Za-z0-9-]+$')
     act_code:str|None=Field(default=None,min_length=1,max_length=64,pattern=r'^[A-Za-z0-9-]+$')
     section_id:str|None=Field(default=None,min_length=1,max_length=64,pattern=r'^[A-Za-z0-9-]+$')

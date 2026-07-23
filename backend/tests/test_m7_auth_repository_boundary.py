@@ -87,12 +87,12 @@ def test_schema_health_uses_repository_contract_and_public_health_stays_unchange
     monkeypatch.setattr(repository, "schema_version", schema_version)
     monkeypatch.setattr(repository, "health_check", health_check)
     public = client.get("/api/health")
-    assert public.json["data"] == {"status": "ok", "service": "anvaya-api", "environment": "testing", "database": "ok"}
+    assert public.json["data"] == {"status": "ok", "service": "anvaya-api", "environment": "testing", "database": "ok", "public_demo_enabled": False, "ai_assist_enabled": False, "voice_enabled": False}
     login = client.post("/api/auth/login", json={"username": "investigator.demo", "password": _demo_password(app)})
     assert login.status_code == 200
     detailed = client.get("/api/system-health")
     assert detailed.status_code == 200
-    assert detailed.json["data"]["migration_version"] == 11
+    assert detailed.json["data"]["migration_version"] == 16
     assert called == {"schema": 1, "health": 2}
     safe = str(detailed.json).lower()
     assert "sqlite:///" not in safe and "password" not in safe and "credential" not in safe

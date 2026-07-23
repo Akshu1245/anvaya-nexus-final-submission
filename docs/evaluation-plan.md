@@ -8,7 +8,7 @@
 
 Separate manifest of true links, deliberate false similarities, seeded defects, expected source conflicts, expected query results, and expected permission denials.
 
-## Benchmark composition
+## Planned benchmark composition — not yet executed
 
 | Category | Count |
 |---|---:|
@@ -20,7 +20,7 @@ Separate manifest of true links, deliberate false similarities, seeded defects, 
 | Unauthorised/malicious | 5 |
 | Total | 38 |
 
-## Submission targets
+## Aspirational targets — do not present as measured results
 
 | Metric | Target |
 |---|---:|
@@ -36,8 +36,8 @@ Separate manifest of true links, deliberate false similarities, seeded defects, 
 
 ## Automated layers
 
-Backend unit, frontend unit, repository contracts, connector contracts, import validation, integration, E2E, benchmark, security, resilience, performance, accessibility, and deterministic-regression tests.
+Currently implemented: backend unit/integration and repository-contract tests; frontend component tests, TypeScript checking, and production build. Full browser E2E, the 38-query benchmark, performance, automated accessibility, and independent security testing remain submission gaps unless separately recorded in `SUBMISSION_EVIDENCE_TEMPLATE.md`.
 
 ## Definition of done
 
-Golden path works locally and on Catalyst; contradiction emerges from data/rules rather than hardcoded story text; paraphrase works; searched/unsearched sources are shown; permission denial is real; HTML report is complete with PDF disabled; documentation, architecture, screenshots, pitch, and build agree.
+Golden path works locally and on Catalyst; searched/unsearched sources are shown; permission denial is real; native cited PDF generation works; aggregate trends disclose their method and limitations; documentation, architecture, screenshots, pitch, and build agree. Scripted Case DNA and Action Impact fixture behavior is excluded from the finalist demo and clearly labeled non-validated in its legacy API response.

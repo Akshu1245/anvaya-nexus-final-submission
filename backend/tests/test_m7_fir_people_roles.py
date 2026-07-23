@@ -55,7 +55,7 @@ def test_people_role_schema_constraints_and_safe_columns(app):
     with pytest.raises(sqlite3.IntegrityError):
         repository.connection.execute(
             "INSERT INTO case_person_roles VALUES (?,?,?,?,?,?,?)",
-            ("SYN-CPR-INVALID", role["case_id"], role["person_id"], "WITNESS", None, "SYN-SR-CCTNS_REPLICA-SYN-CASE-0001", role["created_at"]),
+            ("SYN-CPR-INVALID", role["case_id"], role["person_id"], "INFORMANT", None, "SYN-SR-CCTNS_REPLICA-SYN-CASE-0001", role["created_at"]),
         )
     with pytest.raises(sqlite3.IntegrityError):
         repository.connection.execute(
@@ -72,13 +72,14 @@ def test_people_role_schema_constraints_and_safe_columns(app):
 def test_repository_lists_roles_with_scope_order_and_name_search(app):
     repository = _seed(app)
     rows = repository.list_case_people("SYN-CASE-0001", ("CCTNS_REPLICA",))
-    assert [row["role"] for row in rows] == ["ACCUSED", "ACCUSED", "COMPLAINANT", "VICTIM"]
+    assert [row["role"] for row in rows] == ["ACCUSED", "ACCUSED", "COMPLAINANT", "VICTIM", "WITNESS"]
     assert [row["role_sequence"] for row in rows[:2]] == [1, 2]
     assert repository.list_case_person_roles("SYN-CASE-0001", "VICTIM")[0]["role"] == "VICTIM"
+    assert repository.list_case_person_roles("SYN-CASE-0001", "WITNESS")[0]["role"] == "WITNESS"
     assert repository.list_case_person_roles("SYN-CASE-MISSING") == []
     assert repository.list_case_people("SYN-CASE-0001", ("FORENSICS_REPLICA",)) == []
     with pytest.raises(ValueError):
-        repository.list_case_person_roles("SYN-CASE-0001", "WITNESS")
+        repository.list_case_person_roles("SYN-CASE-0001", "INFORMANT")
     matches = repository.search_case_people_name("Synthetic Person 0001", "ACCUSED", ("CCTNS_REPLICA",), 2)
     assert [row["id"] for row in matches] == ["SYN-CASE-0001", "SYN-CASE-0002"]
     assert repository.search_case_people_name("Synthetic Person 0001", "ACCUSED", ("FORENSICS_REPLICA",), 25) == []
@@ -88,7 +89,7 @@ def test_repository_lists_roles_with_scope_order_and_name_search(app):
 
 def test_generator_maps_official_roles_with_provenance_and_factual_edges(app):
     repository = _seed(app)
-    assert set(CASE_PERSON_ROLES) == {"COMPLAINANT", "VICTIM", "ACCUSED"}
+    assert set(CASE_PERSON_ROLES) == {"COMPLAINANT", "VICTIM", "ACCUSED", "WITNESS"}
     repeated = repository.list_case_person_roles("SYN-CASE-0001", "ACCUSED")[0]["person_id"]
     assert repeated == "SYN-PER-0001"
     assert repeated in {row["person_id"] for row in repository.list_case_person_roles("SYN-CASE-0002", "ACCUSED")}
@@ -144,7 +145,7 @@ def test_api_person_role_search_and_case_360_sections(client, app):
     for role in CASE_PERSON_ROLES:
         response = client.post(f"/api/investigations/{investigation['id']}/search", json=_plan("Synthetic Person 0001", role))
         assert response.status_code == 200
-    invalid = _plan("Synthetic Person 0001", "WITNESS")
+    invalid = _plan("Synthetic Person 0001", "INFORMANT")
     assert client.post(f"/api/investigations/{investigation['id']}/search", json=invalid).status_code == 400
     result = client.get("/api/cases/SYN-CASE-0001/360?purpose=Active%20Case%20Investigation")
     assert result.status_code == 200
@@ -156,5 +157,6 @@ def test_person_search_filter_has_bounded_allowlisted_contract():
     assert CaseSearchFilter(person_name="Synthetic Person", person_role="COMPLAINANT", source_system_ids=("CCTNS_REPLICA",)).person_role == "COMPLAINANT"
     with pytest.raises(ValueError):
         CaseSearchFilter(person_name="%", source_system_ids=("CCTNS_REPLICA",))
+    assert CaseSearchFilter(person_role="WITNESS", source_system_ids=("CCTNS_REPLICA",)).person_role == "WITNESS"
     with pytest.raises(ValueError):
-        CaseSearchFilter(person_role="WITNESS", source_system_ids=("CCTNS_REPLICA",))
+        CaseSearchFilter(person_role="INFORMANT", source_system_ids=("CCTNS_REPLICA",))

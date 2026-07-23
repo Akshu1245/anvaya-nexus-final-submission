@@ -1,6 +1,10 @@
 import {useEffect,useState,type ReactNode} from 'react'
+import {useLocale,type Locale} from '../i18n/portal'
+import {btnDanger,btnOutline} from './PortalButtons'
 
 export type JourneyStage='ASK'|'DISCOVER'|'VERIFY'|'PRIORITISE'|'REPORT'
+export type PortalSection='search'|'briefing'|'trends'|'chat'|'about'|'helplines'|'privacy'|'screen-reader'
+
 const stages:Array<{id:JourneyStage;label:string;description:string}>=[
  {id:'ASK',label:'Ask',description:'Interpret your question'},
  {id:'DISCOVER',label:'Discover',description:'Review returned FIRs'},
@@ -9,13 +13,234 @@ const stages:Array<{id:JourneyStage;label:string;description:string}>=[
  {id:'REPORT',label:'Report',description:'Create cited brief'},
 ]
 
-export function JourneyStepper({current}:{current:JourneyStage}){
- const currentIndex=stages.findIndex(item=>item.id===current)
- return <ol className="grid gap-2 overflow-x-auto pb-1 sm:grid-cols-5" aria-label="Investigation journey">{stages.map((item,index)=>{const state=index<currentIndex?'Complete':index===currentIndex?'Current':'Available';return <li key={item.id} aria-current={state==='Current'?'step':undefined} className={state==='Current'?'min-w-36 rounded-xl border border-teal-700 bg-teal-700 p-3 text-white':state==='Complete'?'min-w-36 rounded-xl border border-teal-200 bg-teal-50 p-3 text-teal-950':'min-w-36 rounded-xl border border-slate-200 bg-white p-3 text-slate-600'}><div className="flex justify-between gap-2"><b className="text-xs uppercase tracking-wide">{item.label}</b><span className="text-[10px]">{state}</span></div><p className="mt-1 text-xs">{item.description}</p></li>})}</ol>
+export function JourneyStepper({current,onSelect,maxReached}:{current:JourneyStage;onSelect?:(stage:JourneyStage)=>void;maxReached?:JourneyStage}){
+ const order=stages.map(item=>item.id)
+ const currentIndex=order.indexOf(current)
+ const maxIndex=order.indexOf(maxReached||current)
+ return <ol className="grid gap-2 overflow-x-auto pb-1 sm:grid-cols-5" aria-label="Investigation journey">{stages.map((item,index)=>{const state=index<currentIndex?'Complete':index===currentIndex?'Current':index<=maxIndex?'Available':'Locked';const clickable=Boolean(onSelect)&&index<=maxIndex;return <li key={item.id} aria-current={state==='Current'?'step':undefined}><button type="button" disabled={!clickable} onClick={()=>clickable&&onSelect?.(item.id)} className={`btn-portal w-full min-w-36 rounded-xl border p-3 text-left ${state==='Current'?'border-teal-700 bg-teal-700 text-white':state==='Complete'||state==='Available'?'border-teal-200 bg-teal-50 text-teal-950 hover:bg-teal-100':'border-slate-200 bg-white text-slate-400'}`}><div className="flex justify-between gap-2"><b className="text-xs uppercase tracking-wide">{item.label}</b><span className="text-[10px]">{state}</span></div><p className="mt-1 text-xs">{item.description}</p></button></li>})}</ol>
 }
 
-export function ApplicationShell({children}:{children:ReactNode}){
+function KspEmblem(){
+ return <svg viewBox="0 0 64 64" className="h-14 w-14 shrink-0" role="img" aria-label="Karnataka State Police emblem (prototype)">
+  <defs><linearGradient id="shieldGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#1f4368"/><stop offset="100%" stopColor="#07111f"/></linearGradient></defs>
+  <path d="M32 3 L56 11 V30 C56 45 46 56 32 61 C18 56 8 45 8 30 V11 Z" fill="url(#shieldGrad)" stroke="#c9a227" strokeWidth="2.4"/>
+  <path d="M32 9 L50 15 V29.5 C50 41.5 42 50.3 32 54.5 C22 50.3 14 41.5 14 29.5 V15 Z" fill="none" stroke="#70c5c5" strokeWidth="1.1" opacity="0.7"/>
+  <circle cx="32" cy="27" r="8.5" fill="none" stroke="#c9a227" strokeWidth="1.6"/>
+  <path d="M32 20.5 L33.9 24.8 L38.6 25.2 L35 28.2 L36.1 32.8 L32 30.3 L27.9 32.8 L29 28.2 L25.4 25.2 L30.1 24.8 Z" fill="#c9a227"/>
+  <text x="32" y="46" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#e9f0f2" fontFamily="Inter,sans-serif">KSP</text>
+ </svg>
+}
+
+export function scrollToSection(id:string){
+ const el=document.getElementById(id)
+ if(!el)return
+ el.scrollIntoView({behavior:'smooth',block:'start'})
+ if(el.tabIndex<0)el.tabIndex=-1
+ try{el.focus({preventScroll:true})}catch{/* ignore */}
+}
+
+const helplineEntries=[
+ {icon:'🚨',labelKey:'Emergency Response',labelKn:'ತುರ್ತು ಪ್ರತಿಕ್ರಿಯೆ',number:'112'},
+ {icon:'👮',labelKey:'Police Control Room',labelKn:'ಪೊಲೀಸ್ ನಿಯಂತ್ರಣ ಕೊಠಡಿ',number:'100'},
+ {icon:'👩',labelKey:'Women Helpline',labelKn:'ಮಹಿಳಾ ಸಹಾಯವಾಣಿ',number:'1091'},
+ {icon:'🧒',labelKey:'Child Helpline',labelKn:'ಮಕ್ಕಳ ಸಹಾಯವಾಣಿ',number:'1098'},
+ {icon:'💻',labelKey:'Cyber Crime',labelKn:'ಸೈಬರ್ ಅಪರಾಧ',number:'1930'},
+ {icon:'🚦',labelKey:'Traffic Helpline',labelKn:'ಸಂಚಾರ ಸಹಾಯವಾಣಿ',number:'103'},
+]
+
+function AboutAnvayaSection({locale}:{locale:Locale}){
+ const {t}=useLocale()
+ return <section id="about-anvaya" tabIndex={-1} aria-labelledby="about-anvaya-title" className="scroll-mt-6 border-t border-slate-200 bg-white outline-none">
+  <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8">
+   <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-teal-700">{t('nav.about')}</p>
+   <h2 id="about-anvaya-title" className="mt-1 text-2xl font-bold text-navy-950">{t('aboutTitle')}</h2>
+   <div className="mt-4 grid gap-6 lg:grid-cols-[2fr_1fr]">
+    <div className="space-y-4 text-sm leading-6 text-slate-700">
+     <p>{t('aboutLead')}</p>
+     {locale==='kn'
+      ?<>
+        <p><b>ನಾವು ನಿರ್ಮಿಸಿದ್ದು.</b> ಸಂಶ್ಲೇಷಿತ CCTNS-ಶೈಲಿ FIR ದತ್ತಾಂಶದ ಮೇಲೆ ಆಧಾರಿತ ಪ್ರಶ್ನೋತ್ತರ, Case 360 ಡಾಸಿಯರ್, ಶಿಫ್ಟ್ ಬ್ರೀಫಿಂಗ್, ವಿವರಣಾತ್ಮಕ ಪ್ರವೃತ್ತಿಗಳು, ಅಭ್ಯರ್ಥಿ ನೆಟ್‌ವರ್ಕ್ ಕ್ಲಸ್ಟರ್‌ಗಳು ಮತ್ತು ಉಲ್ಲೇಖಿತ PDF ರಫ್ತುಗಳು.</p>
+        <p><b>ಸಂಯೋಜನೆಗಳು.</b> OpenRouter ಉಚಿತ ಮಾದರಿಗಳು, ಐಚ್ಛಿಕ ಸರ್ವಮ್ ಧ್ವನಿ (ಕನ್ನಡ/ಹಿಂದಿ/ಇಂಗ್ಲಿಷ್), React + Vite + Tailwind, Python + SQLite, Zoho Catalyst ನಿಯೋಜನೆ.</p>
+        <p><b>ರಕ್ಷಣಾ ಗೇಟ್‌ಗಳು.</b> ಮೂಲವಿಲ್ಲದೆ ಹಕ್ಕು ಇಲ್ಲ; ಮಾಸ್ಕಿಂಗ್; ಮಾನವ ದೃಢೀಕರಣ; ಲೈವ್ KSP/CCTNS ಸಂಪರ್ಕವಿಲ್ಲ.</p>
+       </>
+      :<>
+        <p><b>What we built.</b> Grounded Q&amp;A over synthetic CCTNS-style FIR data; Case 360 dossiers; shift briefings; descriptive seasonality and MO trends (never forecasts); candidate network clusters from recorded facts; cited Investigation Dossier and conversation PDFs.</p>
+        <p><b>What we integrated.</b> OpenRouter free-tier models with deterministic fallbacks; optional Sarvam AI multilingual voice; React + Vite + Tailwind; Python + SQLite on Zoho Catalyst. Every AI-assisted answer passes a human-confirmation gate.</p>
+        <p><b>Guardrails first.</b> No source, no factual claim. Masking by policy. Never infers guilt, risk or identity. No live KSP or CCTNS connection.</p>
+       </>}
+    </div>
+    <div className="rounded-2xl border border-teal-100 bg-teal-50/60 p-5">
+     <p className="text-xs font-bold uppercase tracking-wide text-teal-800">{locale==='kn'?'ಸಂಕ್ಷಿಪ್ತ ನೋಟ':'At a glance'}</p>
+     <ul className="mt-3 space-y-2 text-sm text-teal-950">
+      <li>• {locale==='kn'?'ಫಾರ್ಮ್-ಮೊದಲು ಹುಡುಕಾಟ + ಚಾಟ್ ಸಹಾಯ':'Form-first search + chat assist'}</li>
+      <li>• {locale==='kn'?'ಮೂಲ-ಉಲ್ಲೇಖಿತ ಉತ್ತರಗಳು':'Citation-backed answers'}</li>
+      <li>• {locale==='kn'?'ಡಾಸಿಯರ್ PDF + ಸಂಭಾಷಣೆ PDF':'Dossier PDF + conversation PDF'}</li>
+      <li>• {locale==='kn'?'ಅಭ್ಯರ್ಥಿ ನೆಟ್‌ವರ್ಕ್ ಕ್ಲಸ್ಟರ್‌ಗಳು':'Candidate network clusters'}</li>
+      <li>• {locale==='kn'?'ಕನ್ನಡ / ಇಂಗ್ಲಿಷ್ UI · ಧ್ವನಿ ಐಚ್ಛಿಕ':'English + Kannada UI · voice optional'}</li>
+     </ul>
+    </div>
+   </div>
+  </div>
+ </section>
+}
+
+function HelplinesSection({locale}:{locale:Locale}){
+ const {t}=useLocale()
+ return <section id="helplines" tabIndex={-1} aria-labelledby="helplines-title" className="scroll-mt-6 border-t border-slate-200 bg-navy-950 outline-none">
+  <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8">
+   <h2 id="helplines-title" className="text-lg font-bold uppercase tracking-wide text-teal-300">{t('helplinesTitle')}</h2>
+   <p className="mt-1 text-sm text-slate-400">{t('helplinesLead')}</p>
+   <div className="mt-5 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    {helplineEntries.map(entry=><a key={entry.number} href={`tel:${entry.number}`} className={`${btnDanger} flex-col !h-auto !py-4 text-center`}>
+     <span className="text-2xl" aria-hidden>{entry.icon}</span>
+     <p className="mt-1 text-3xl font-black leading-none">{entry.number}</p>
+     <p className="mt-2 text-sm font-semibold text-red-100">{locale==='kn'?entry.labelKn:entry.labelKey}</p>
+    </a>)}
+   </div>
+  </div>
+ </section>
+}
+
+type ShellProps={
+ children:ReactNode
+ activeSection?:PortalSection
+ onNavigate?:(section:PortalSection)=>void
+}
+
+export function ApplicationShell({children,activeSection='search',onNavigate}:ShellProps){
+ const {locale,setLocale,t}=useLocale()
  const [online,setOnline]=useState(()=>navigator.onLine)
+ const today=new Date().toLocaleDateString(locale==='kn'?'kn-IN':'en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'})
  useEffect(()=>{const up=()=>setOnline(true),down=()=>setOnline(false);window.addEventListener('online',up);window.addEventListener('offline',down);return()=>{window.removeEventListener('online',up);window.removeEventListener('offline',down)}},[])
- return <div className="min-h-screen bg-[#f4f7f8] text-slate-950"><a href="#main-content" className="sr-only z-50 rounded bg-white px-4 py-3 font-semibold text-navy-950 focus:not-sr-only focus:absolute focus:left-4 focus:top-4">Skip to workspace</a><div role="note" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-[11px] font-bold tracking-[0.12em] text-amber-950">SYNTHETIC DATATHON PROTOTYPE — NOT FOR OPERATIONAL USE</div><header className="border-b border-slate-800 bg-navy-950 text-white"><div className="mx-auto flex max-w-7xl items-center justify-between gap-5 px-5 py-4 sm:px-8"><div><p className="text-xs font-bold uppercase tracking-[0.25em] text-teal-300">ANVAYA</p><h1 className="mt-1 text-lg font-semibold">Ask. Discover. Verify. Brief.</h1></div><div className="flex items-center gap-2"><span aria-live="polite" className={online?'rounded-full border border-teal-300/40 px-3 py-1 text-xs text-teal-100':'rounded-full border border-amber-300 bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-950'}>{online?'Online':'Offline — data access paused'}</span><span className="hidden rounded-full border border-teal-300/40 px-3 py-1 text-xs text-teal-100 sm:inline">Challenge 01 · Synthetic FIR</span></div></div></header>{!online&&<p role="status" className="border-b border-amber-300 bg-amber-50 px-5 py-3 text-center text-sm text-amber-950">Your typed question remains on screen, but ANVAYA will not retrieve, cache or change FIR data while offline. Reconnect and retry manually.</p>}<main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl px-5 py-7 outline-none sm:px-8 sm:py-9">{children}</main><footer className="mx-auto max-w-7xl px-5 pb-8 text-xs leading-5 text-slate-500 sm:px-8">No source, no factual claim. No verification, no confirmed connection. ANVAYA has no live KSP/CCTNS connection and makes no identity, guilt, risk or operational decision. Static app resources may be cached for resilience; FIR data and API responses are never stored offline.</footer></div>
+
+ const go=(section:PortalSection)=>{
+  onNavigate?.(section)
+  if(section==='about'||section==='helplines'||section==='privacy'||section==='screen-reader'){
+   const id=section==='screen-reader'?'screen-reader':section==='about'?'about-anvaya':section
+   requestAnimationFrame(()=>scrollToSection(id))
+  }else{
+   requestAnimationFrame(()=>scrollToSection('main-content'))
+  }
+ }
+
+ const navItems:Array<{label:string;section:PortalSection}>=[
+  {label:t('nav.search'),section:'search'},
+  {label:t('nav.briefing'),section:'briefing'},
+  {label:t('nav.trends'),section:'trends'},
+  {label:t('nav.chat'),section:'chat'},
+  {label:t('nav.about'),section:'about'},
+  {label:t('nav.helplines'),section:'helplines'},
+ ]
+
+ return <div className="min-h-screen bg-[#eef2f4] text-slate-950">
+  <a href="#main-content" className="sr-only z-50 rounded bg-white px-4 py-3 font-semibold text-navy-950 focus:not-sr-only focus:absolute focus:left-4 focus:top-4">{t('skipWorkspace')}</a>
+
+  <div className="bg-navy-950 text-[11px] text-slate-300">
+   <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-5 py-1.5 sm:px-8">
+    <span className="font-medium tracking-wide">ಕರ್ನಾಟಕ ಸರ್ಕಾರ · Government of Karnataka</span>
+    <span className="flex flex-wrap items-center gap-3">
+     <span className="hidden sm:inline">{today}</span>
+     <button type="button" onClick={()=>go('screen-reader')} className="hidden border-l border-slate-600 pl-3 hover:text-white sm:inline">{t('nav.screenReader')}</button>
+     <span className="flex items-center gap-1 border-l border-slate-600 pl-3" role="group" aria-label="Language">
+      <button type="button" aria-pressed={locale==='kn'} onClick={()=>setLocale('kn')} className={`btn-portal rounded px-2 py-0.5 font-semibold ${locale==='kn'?'bg-teal-700 text-white':'text-teal-300 hover:text-white'}`}>{t('kannada')}</button>
+      <span aria-hidden>|</span>
+      <button type="button" aria-pressed={locale==='en'} onClick={()=>setLocale('en')} className={`btn-portal rounded px-2 py-0.5 font-semibold ${locale==='en'?'bg-teal-700 text-white':'text-teal-300 hover:text-white'}`}>{t('english')}</button>
+     </span>
+    </span>
+   </div>
+  </div>
+
+  <header className="border-b-4 border-[#c9a227] bg-white shadow-sm">
+   <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-8">
+    <div className="flex items-center gap-4">
+     <KspEmblem/>
+     <div className="animate-fade-in">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">ಕರ್ನಾಟಕ ರಾಜ್ಯ ಪೊಲೀಸ್</p>
+      <p className="text-xl font-bold leading-tight text-navy-950 sm:text-2xl">Karnataka State Police</p>
+      <h1 className="mt-0.5 text-sm font-semibold text-teal-700">{locale==='kn'?'ತನಿಖಾ ಬುದ್ಧಿಮತ್ತೆ ಮಾದರಿ':'Investigation Intelligence Prototype'}</h1>
+      <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{locale==='kn'?'ಕೇಳಿ. ಕಂಡುಹಿಡಿಯಿರಿ. ಪರಿಶೀಲಿಸಿ. ವರದಿ.':'Ask. Discover. Verify. Brief.'}</h2>
+     </div>
+    </div>
+    <div className="flex items-center gap-3">
+     <a href="tel:112" className={`${btnDanger} hidden !px-4 !py-2 text-center md:flex md:flex-col`}>
+      <span className="text-[10px] font-bold uppercase tracking-wide">{t('emergency')}</span>
+      <span className="text-2xl font-black leading-none">112</span>
+     </a>
+     <div className="rounded-xl bg-gradient-to-br from-navy-900 to-teal-900 px-4 py-2 text-white shadow-sm">
+      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-teal-300">ANVAYA</p>
+      <p className="text-sm font-semibold leading-tight">{locale==='kn'?'ತನಿಖಾ ಪೋರ್ಟಲ್':'Investigation Portal'}</p>
+     </div>
+     <span aria-live="polite" className={online?'hidden rounded-full border border-teal-600/40 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800 lg:inline':'rounded-full border border-amber-400 bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-950'}>{online?t('online'):t('offline')}</span>
+    </div>
+   </div>
+   <nav aria-label="Portal navigation" className="bg-navy-950">
+    <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-5 sm:px-8">
+     {navItems.map(item=>{
+      const active=activeSection===item.section||(item.section==='about'&&activeSection==='about')
+      return <button key={item.section} type="button" onClick={()=>go(item.section)} className={`btn-portal whitespace-nowrap px-4 py-2.5 text-xs font-semibold uppercase tracking-wide ${active?'border-b-2 border-teal-300 bg-white/5 text-teal-300':'text-slate-300 hover:bg-white/5 hover:text-white'}`}>{item.label}</button>
+     })}
+    </div>
+   </nav>
+   <div className="border-t border-slate-200 bg-slate-50">
+    <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-1 px-5 py-2 text-sm text-slate-700 sm:px-8">
+     <button type="button" onClick={()=>go('helplines')} className="font-bold uppercase tracking-wide text-navy-900 underline decoration-teal-500 decoration-2 underline-offset-4 hover:text-teal-700">{t('nav.helplines')}</button>
+     {helplineEntries.map(entry=><a key={entry.number} href={`tel:${entry.number}`} className="hover:text-teal-800">{entry.icon} <b className={`text-base ${entry.number==='112'?'text-red-700':''}`}>{entry.number}</b></a>)}
+    </div>
+   </div>
+  </header>
+
+  <div role="note" className="border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-center text-xs font-bold tracking-[0.12em] text-amber-950 sm:text-sm">{t('prototypeBanner')}</div>
+
+  {!online&&<p role="status" className="border-b border-amber-300 bg-amber-50 px-5 py-3 text-center text-sm text-amber-950">{t('offline')}</p>}
+
+  <main id="main-content" tabIndex={-1} className="mx-auto max-w-7xl animate-fade-in px-5 py-7 outline-none sm:px-8 sm:py-8">{children}</main>
+
+  <AboutAnvayaSection locale={locale}/>
+  <HelplinesSection locale={locale}/>
+
+  <footer className="mt-10 bg-navy-950 text-slate-300">
+   <div className="mx-auto grid max-w-7xl gap-8 px-5 py-10 sm:grid-cols-2 sm:px-8 lg:grid-cols-4">
+    <div>
+     <div className="flex items-center gap-3"><KspEmblem/><div><p className="font-bold text-white">Karnataka State Police</p><p className="text-xs text-slate-400">ANVAYA Investigation Portal</p></div></div>
+     <p className="mt-3 text-sm leading-6 text-slate-400">{t('aboutLead')}</p>
+     <button type="button" onClick={()=>go('about')} className={`${btnOutline} mt-3 !border-teal-400/40 !bg-transparent !text-teal-300`}>{t('nav.about')} →</button>
+    </div>
+    <div id="screen-reader" tabIndex={-1} className="scroll-mt-4 outline-none">
+     <p className="text-sm font-bold uppercase tracking-wide text-teal-300">{locale==='kn'?'ತ್ವರಿತ ಲಿಂಕ್‌ಗಳು':'Quick Links'}</p>
+     <p className="mt-2 text-sm leading-6 text-slate-400">{locale==='kn'?'ಸ್ಕ್ರೀನ್-ರೀಡರ್ ಲ್ಯಾಂಡ್‌ಮಾರ್ಕ್‌ಗಳು ಮತ್ತು ಕೀಬೋರ್ಡ್ ನ್ಯಾವಿಗೇಷನ್ ಲಭ್ಯವಿದೆ.':'Screen-reader landmarks, keyboard navigation and a skip link are available throughout this prototype.'}</p>
+     <ul className="mt-3 space-y-2 text-sm">
+      {([
+       ['nav.search','search'],
+       ['nav.briefing','briefing'],
+       ['nav.trends','trends'],
+       ['nav.chat','chat'],
+      ] as const).map(([key,section])=><li key={section}><button type="button" onClick={()=>go(section)} className="text-slate-300 transition-colors hover:text-teal-300">{t(key)}</button></li>)}
+     </ul>
+    </div>
+    <div>
+     <p className="text-sm font-bold uppercase tracking-wide text-teal-300">{t('helplinesTitle')}</p>
+     <ul className="mt-3 space-y-2 text-sm">
+      {helplineEntries.map(entry=><li key={entry.number}><a href={`tel:${entry.number}`} className="hover:text-teal-300">{locale==='kn'?entry.labelKn:entry.labelKey} — <b className="text-base text-white">{entry.number}</b></a></li>)}
+     </ul>
+     <button type="button" onClick={()=>go('helplines')} className="mt-3 text-sm font-semibold text-teal-300 underline underline-offset-2 hover:text-white">{t('nav.helplines')} →</button>
+    </div>
+    <div id="privacy" tabIndex={-1} className="scroll-mt-4 outline-none">
+     <p className="text-sm font-bold uppercase tracking-wide text-teal-300">{t('privacyTitle')}</p>
+     <p className="mt-3 text-sm leading-6">Office of the Director General &amp; Inspector General of Police,<br/>Nrupathunga Road,<br/>Bengaluru — 560001, Karnataka</p>
+     <p className="mt-3 text-sm leading-6 text-slate-400">{t('privacyBody')}</p>
+    </div>
+   </div>
+   <div className="border-t border-white/10">
+    <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs text-slate-400 sm:px-8">
+     <span>© 2026 Karnataka State Police · KSP Datathon Prototype</span>
+     <span className="flex gap-4">
+      <button type="button" onClick={()=>go('privacy')} className="hover:text-teal-300">{t('nav.privacy')}</button>
+      <button type="button" onClick={()=>go('about')} className="hover:text-teal-300">{t('nav.about')}</button>
+      <button type="button" onClick={()=>go('helplines')} className="hover:text-teal-300">{t('nav.helplines')}</button>
+     </span>
+    </div>
+    <p className="mx-auto max-w-7xl px-5 pb-5 text-xs leading-5 text-slate-500 sm:px-8">No source, no factual claim. No verification, no confirmed connection. ANVAYA has no live KSP/CCTNS connection and makes no identity, guilt, risk or operational decision.</p>
+   </div>
+  </footer>
+ </div>
 }

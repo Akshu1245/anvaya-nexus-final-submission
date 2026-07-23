@@ -179,6 +179,18 @@ class Repository(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def list_case_360_documents(self, case_id: str) -> list[dict[str, Any]]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def list_case_360_exhibits(self, case_id: str, include_blob: bool = False) -> list[dict[str, Any]]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def find_case_exhibit(self, exhibit_id: str) -> dict[str, Any] | None:
+        raise NotImplementedError
+
+    @abstractmethod
     def list_case_360_forensics(self, case_id: str) -> list[dict[str, Any]]:
         raise NotImplementedError
 
@@ -209,6 +221,16 @@ class Repository(ABC):
         self, name: str, role: str | None, source_system_ids: Sequence[str], limit: int
     ) -> list[dict[str, Any]]:
         """Return bounded case-level matches for a trusted person-role name filter."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def list_case_person_statements(self, case_id: str) -> list[dict[str, Any]]:
+        """Return recorded synthetic complaint/witness statements for one case."""
+        raise NotImplementedError
+
+    @abstractmethod
+    def list_exhibit_custody_events(self, exhibit_id: str) -> list[dict[str, Any]]:
+        """Return the ordered synthetic custody chain for one exhibit."""
         raise NotImplementedError
 
     # FIR legal and classification reads are fixed, ordered views.  Services
@@ -334,6 +356,10 @@ class Repository(ABC):
 
     @abstractmethod
     def list_case_dna_edges(self, case_id: str, request: CaseDnaRequest) -> list[dict[str, Any]]:
+        raise NotImplementedError
+
+    def list_modus_operandi_features(self) -> list[dict[str, Any]]:
+        """Return stored MODUS_OPERANDI fixture features for descriptive co-occurrence."""
         raise NotImplementedError
 
     @abstractmethod

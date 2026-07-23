@@ -1,30 +1,31 @@
 # Five-Minute FIR Demonstration Plan
 
-ANVAYA is a synthetic, local FIR investigation prototype. This journey uses only the deterministic fixture set and does not claim access to a police system or any live Catalyst service.
+ANVAYA is a synthetic FIR investigation prototype deployed at `https://appsail-50044124045.development.catalystappsail.in/`. This journey uses deterministic fixture data and does not claim access to KSP, CCTNS, or any operational police system.
 
 | Time | Demonstration | What it proves |
 |---|---|---|
-| 0:00–0:25 | Log in as the synthetic Investigator and open an investigation. | Role, purpose, source selection, and audit boundaries. |
-| 0:25–0:55 | Select authorised sources and use FIR Search with a synthetic Crime Number or Case Number. | Structured, bounded FIR search with source and jurisdiction controls. |
-| 0:55–1:40 | Open Case 360. Walk through FIR Summary, Incident, People, Acts & Sections, Classification, Police & Court, and source limitations. | The official-dataset-focused case view and safe masking. |
-| 1:40–2:15 | Open Arrest / Surrender, Chargesheet / Final Report, Evidence, and Timeline. | Factual event records; no conclusion or recommendation. |
-| 2:15–2:45 | Open Related Cases. Read the exact shared-record reasons and disclaimer. | Transparent relationships, not a similarity or guilt score. |
-| 2:45–3:15 | Open FIR Relationship Graph and its text fallback. | Bounded factual nodes/edges, provenance, and accessible fallback. |
-| 3:15–3:45 | Open Record Assurance. Show deterministic findings, severity/status, and source limitations. | Data quality without automatic correction or risk scoring. |
-| 3:45–4:30 | From Case 360, download the cited case brief PDF; optionally show the separate report-lifecycle HTML preview and its browser print option. | Native source-scoped brief PDF, deterministic report ordering, masking notice, and clear distinction between PDF generation and HTML printing. |
-| 4:30–5:00 | Submit for review and demonstrate the Supervisor review/version history path. | Immutable submitted version, controlled review, and audit trail. |
+| 0:00–0:25 | Show `/api/health`, open the public demo, and create the prepared investigation. | Live AppSail hosting, password-free Investigator role, purpose and source boundaries. |
+| 0:25–1:00 | Read the Kannada-English golden query and edit the visible interpretation card before execution. | Context-bounded language parsing with a human confirmation gate. |
+| 1:00–1:30 | Run discovery and explain candidate-only labeling and source limitations. | Policy-scoped retrieval without identity, guilt, or risk claims. |
+| 1:30–2:00 | Open Aggregate Trends; show monthly counts and recorded police-unit volumes. | Real descriptive aggregation, small-cell suppression, and explicit non-forecasting limits. |
+| 2:00–2:50 | Open Case 360 and Source Passport; cover FIR, people, legal, timeline, and provenance sections. | Official-dataset-focused case view, masking, and evidence traceability. |
+| 2:50–3:30 | Open Related Cases and the FIR Relationship Graph text fallback. | Transparent factual relationships rather than a similarity score. |
+| 3:30–4:05 | Open Record Assurance and explain deterministic finding rules. | Data-quality decision support without automatic correction. |
+| 4:05–4:35 | Download the cited Case 360 brief PDF. | Native, source-scoped evidence export with limitations. |
+| 4:35–5:00 | Close with architecture, safeguards, what is intentionally not claimed, and logout. | Technical honesty, governance, and a credible path to operational integration. |
 
 ## Presenter notes
 
 - Use only the synthetic fixture identifiers shown by the UI; do not present a demo account value as a credential.
 - Explain that matching reasons are factual observations and do not imply guilt, common offender identity, or a recommended action.
 - Source freshness, restricted source access, partial data, empty sections, and unavailable-source messages are expected product states.
-- The cited Case 360 brief is the native generated PDF shown in the primary demo. Browser printing is only an optional export path for the separate HTML report preview.
+- The cited Case 360 brief is the native generated PDF shown in the primary demo.
+- Do not show the legacy Case DNA or Action Impact endpoints; those deterministic fixture demonstrations are not part of the finalist story.
 
 ## Backup path
 
-If a visual panel is unavailable, continue with Case 360 section cards, the graph text fallback, the report preview, and the audit/version list. No live integration, external AI, or external map is required.
+If a visual panel is unavailable, continue with Case 360 section cards, the graph text fallback, Record Assurance, and the cited PDF. Keep a local Docker build ready, but do not claim offline mock-data support.
 
 ## Deployment-proof boundary
 
-The D-12A package is offline documentation only. Do not claim Catalyst hosting or a deployment URL in the demo until an explicitly authorised D-12B sandbox validation produces safe evidence.
+The AppSail URL above is authorised as canonical evaluator evidence. Hosting is proven; production KSP integration, Catalyst Auth/Data Store, and operational fitness are not.

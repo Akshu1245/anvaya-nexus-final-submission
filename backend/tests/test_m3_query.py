@@ -10,7 +10,9 @@ def test_english_kannada_and_code_mixed_parsing():
     assert parse_query("Find unresolved chain snatching at SYN-STN-01",sources).filters.offence=="CHAIN_SNATCHING"
     assert parse_query("ಬಗೆಹರಿಯದ ಸರಗಳ್ಳತನ ಜಯನಗರ ತೋರಿಸಿ",sources).filters.status=="UNRESOLVED"
     golden=parse_query("Last three months alli Jayanagar hatra similar unresolved chain-snatching cases show maadi.",sources,today=date(2026,7,11))
-    assert golden.intent=="DISCOVER" and golden.filters.location=="JAYANAGAR" and golden.filters.date_from==date(2026,4,12)
+    assert golden.intent=="SEARCH" and golden.filters.location=="JAYANAGAR" and golden.filters.date_from==date(2026,4,12)
+    assert parse_query("Find similar cases",sources).intent=="SEARCH"
+    assert parse_query("similar cases",sources).intent=="DISCOVER"
 
 @pytest.mark.parametrize("token,field",[("SYN-FIR-000001","case_identifier"),("SYN-IMEI-000000000001","imei"),("SYN-PHONE-000001","phone"),("SYN-REG-000001","vehicle_registration")])
 def test_protected_identifiers_preserved(token,field):

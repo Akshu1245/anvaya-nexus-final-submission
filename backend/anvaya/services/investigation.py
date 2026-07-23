@@ -22,12 +22,15 @@ CASE_360_SECTION_ORDER = (
     ("fir_summary", "FIR Summary"),
     ("incident", "Incident"),
     ("people", "People"),
+    ("statements", "Statements"),
     ("legal", "Acts & Sections"),
     ("classifications", "Classification"),
     ("organisation", "Police & Court"),
     ("arrests", "Arrest / Surrender"),
     ("chargesheets", "Chargesheet / Final Report"),
+    ("property_identifiers", "Property Identifiers"),
     ("evidence", "Evidence"),
+    ("exhibits", "Synthetic Exhibits"),
     ("timeline", "Timeline"),
     ("sources", "Sources & Provenance"),
     ("data_quality", "Data Quality"),
@@ -107,19 +110,60 @@ def passport(repository, user, purpose, source_record_id, station=None, district
     return result
 
 
-def case_360(repository, user, purpose, case_id):
+def _case_360_sources(selected_sources):
+    """Normalise optional Case 360 source selection; default to CCTNS replica."""
+    if isinstance(selected_sources, str):
+        selected_sources = [part.strip() for part in selected_sources.split(",") if part.strip()]
+    elif selected_sources is None:
+        selected_sources = []
+    sources = [str(item).strip() for item in selected_sources if str(item).strip()]
+    return list(dict.fromkeys(sources)) or ["CCTNS_REPLICA"]
+
+
+def case_360(repository, user, purpose, case_id, selected_sources=None):
     case = repository.find_case_360_case(case_id)
     if not case:
         raise ApiError("CASE_NOT_FOUND", "Case was not found.", 404)
-    decision = evaluate(user, purpose, ["CCTNS_REPLICA"], "CASE_REVIEW", record_station=case["station_id"], record_district=case["district_id"])
+    sources = _case_360_sources(selected_sources)
+    decision = evaluate(user, purpose, sources, "CASE_REVIEW", record_station=case["station_id"], record_district=case["district_id"])
     if not decision.allowed:
         raise ApiError(decision.denial_code or "POLICY_DENIED", decision.explanation, 403)
     # Legacy generic entity links remain in their compatibility-only routes.
     # The primary FIR Case 360 contract deliberately carries no demographic
     # or legacy identifier values.
     evidence = [mask_case({**row, "sensitive_evidence_reference": row["id"], "evidence_status": row["status"]}, decision.masking_level) for row in repository.list_case_360_evidence(case_id)]
+    documents = [mask_case(dict(row), decision.masking_level) for row in repository.list_case_360_documents(case_id)]
+    exhibits = []
+    for row in repository.list_case_360_exhibits(case_id, include_blob=False):
+        custody = []
+        if hasattr(repository, "list_exhibit_custody_events"):
+            try:
+                custody = repository.list_exhibit_custody_events(row["id"])
+            except Exception:
+                custody = []
+        masked = mask_case({
+            "id": row["id"], "exhibit_code": row["exhibit_code"], "filename": row["filename"],
+            "mime_type": row["mime_type"], "sha256": row["sha256"], "byte_size": row["byte_size"],
+            "collected_at": row["collected_at"], "collected_by_ref": row.get("collected_by_ref"),
+            "chain_status": row["chain_status"], "caption": row["caption"], "sensitivity": row["sensitivity"],
+            "source_record_id": row["source_record_id"], "evidence_id": row.get("evidence_id"),
+            "exhibit_kind": row.get("exhibit_kind"),
+            "custody_events": custody,
+            "synthetic_exhibit": True, "not_operational_evidence": True,
+        }, decision.masking_level)
+        exhibits.append(masked)
+    property_identifiers = []
+    for row in repository.list_case_360_entities(case_id):
+        if row["target_type"] not in {"PHONE", "DEVICE", "VEHICLE"}:
+            continue
+        field = {"PHONE": "phone", "DEVICE": "imei", "VEHICLE": "vehicle_registration"}[row["target_type"]]
+        masked = mask_case({field: row["value"], "target_type": row["target_type"], "target_id": row["target_id"], "source_record_id": row.get("entity_source_record_id") or row.get("edge_source_record_id")}, decision.masking_level)
+        property_identifiers.append({
+            "type": row["target_type"], "target_id": row["target_id"], "value": masked.get(field),
+            "source_record_id": masked.get("source_record_id"), "masking": masked["masking"],
+        })
     forensics = repository.list_case_360_forensics(case_id)
-    assurance = list_case_assurance(repository, user, purpose, case_id, ("CCTNS_REPLICA",))
+    assurance = list_case_assurance(repository, user, purpose, case_id, tuple(sources))
     issues = assurance["findings"]
     legal = repository.list_case_legal_sections(case_id, source_system_ids=("CCTNS_REPLICA",))
     classifications = repository.find_case_classifications(case_id)
@@ -149,6 +193,16 @@ def case_360(repository, user, purpose, case_id):
         officer_mask = mask_case({"person_name": organisation.get("officer_name")}, decision.masking_level)
         organisation["officer_name"] = officer_mask.pop("person_name")
         organisation["masking"] = officer_mask["masking"]
+        if organisation.get("investigating_officer_name"):
+            io_mask = mask_case({"person_name": organisation.get("investigating_officer_name")}, decision.masking_level)
+            organisation["investigating_officer_name"] = io_mask.pop("person_name")
+            organisation["investigating_officer_masking"] = io_mask["masking"]
+        organisation["investigating_officer"] = {
+            "id": organisation.get("investigating_officer_id"),
+            "display_name": organisation.get("investigating_officer_name"),
+            "employee_code": organisation.get("investigating_employee_code"),
+            "rank_name": organisation.get("investigating_rank_name"),
+        } if organisation.get("investigating_officer_id") else None
     for event in arrests:
         event["organisation"] = {
             "state": repository.find_state(event.get("state_id")) if event.get("state_id") else None,
@@ -165,10 +219,12 @@ def case_360(repository, user, purpose, case_id):
         if row["filing_officer"]:
             masked = mask_case({"person_name": row["filing_officer"]["display_name"]}, decision.masking_level)
             row["filing_officer"]["display_name"] = masked.pop("person_name")
-    people = {"complainants": [], "victims": [], "accused": []}
+    people = {"complainants": [], "victims": [], "accused": [], "witnesses": []}
     for row in repository.list_case_people(case_id, source_system_ids=("CCTNS_REPLICA",)):
         masked = mask_case({"person_name": row["display_name"]}, decision.masking_level)
-        section = {"COMPLAINANT": "complainants", "VICTIM": "victims", "ACCUSED": "accused"}[row["role"]]
+        section = {"COMPLAINANT": "complainants", "VICTIM": "victims", "ACCUSED": "accused", "WITNESS": "witnesses"}.get(row["role"])
+        if not section:
+            continue
         people[section].append({
             "person_id": row["person_id"],
             "display_name": masked.pop("person_name"),
@@ -177,6 +233,25 @@ def case_360(repository, user, purpose, case_id):
             "source_record_id": row["source_record_id"],
             "masking": masked["masking"],
         })
+    statements = []
+    if hasattr(repository, "list_case_person_statements"):
+        try:
+            for row in repository.list_case_person_statements(case_id):
+                masked = mask_case({"body_text": row.get("body_text"), "person_name": row.get("display_name")}, decision.masking_level)
+                statements.append({
+                    "id": row["id"],
+                    "person_id": row.get("person_id"),
+                    "display_name": masked.get("person_name"),
+                    "statement_type": row.get("statement_type"),
+                    "body_text": masked.get("body_text"),
+                    "recorded_at": row.get("recorded_at"),
+                    "language_code": row.get("language_code"),
+                    "role": row.get("role"),
+                    "source_record_id": row.get("source_record_id"),
+                    "masking": masked.get("masking"),
+                })
+        except Exception:
+            statements = []
     overview = mask_case({**case, "jurisdiction_state": "assigned_station" if case["station_id"] == user["assigned_station"] else "external", "source_record_references": [case["source_record_id"]]}, decision.masking_level)
     coordinates_visible = decision.masking_level == "NONE"
     incident = {
@@ -206,8 +281,31 @@ def case_360(repository, user, purpose, case_id):
         *[{"id": row["id"], "kind": "CHARGESHEET_FILED" if row["report_type"] == "A_CHARGESHEET" else row["report_type"] + "_REPORT", "label": row["report_type"], "at": row["filed_at"], "source_record_id": row["source_record_id"]} for row in chargesheets],
     ]
     timeline.sort(key=lambda item: (item["at"], item["kind"], item["id"]))
-    sources = [_case_source_summary(repository, case["source_record_id"])]
-    return {"sections": [{"id": section_id, "label": label} for section_id, label in CASE_360_SECTION_ORDER], "case": fir_summary, "incident": incident, "people": people, "legal_provisions": {"associations": legal}, "classification": classifications, "police_and_court": organisation, "arrest_section": {"events": arrests}, "chargesheet_section": {"records": chargesheets}, "evidence_section": {"records": evidence, "forensic_events": forensics, "documents": []}, "data_quality": issues, "assurance": assurance, "sources": sources, "overview": overview, "organisation": organisation, "legacy_compatibility": {"generic_entity_routes": "Compatibility-only; not included in the FIR response."}, "legal": legal, "classifications": classifications, "arrests": arrests, "chargesheets": chargesheets, "evidence": evidence, "timeline": timeline, "source_records": sources, "trust_issues": issues, "warnings": ["Record Assurance uses deterministic source-backed checks; it never alters FIR records."]}
+    source_ids = [case["source_record_id"]]
+    for group in people.values():
+        for person in group:
+            if person.get("source_record_id"):
+                source_ids.append(person["source_record_id"])
+    for link in legal:
+        if link.get("source_record_id"):
+            source_ids.append(link["source_record_id"])
+    for event in arrests:
+        if event.get("source_record_id"):
+            source_ids.append(event["source_record_id"])
+    for row in chargesheets:
+        if row.get("source_record_id"):
+            source_ids.append(row["source_record_id"])
+    for exh in exhibits:
+        if exh.get("source_record_id"):
+            source_ids.append(exh["source_record_id"])
+        for custody in exh.get("custody_events") or []:
+            if custody.get("source_record_id"):
+                source_ids.append(custody["source_record_id"])
+    for statement in statements:
+        if statement.get("source_record_id"):
+            source_ids.append(statement["source_record_id"])
+    sources = [_case_source_summary(repository, source_id) for source_id in dict.fromkeys(source_ids) if source_id]
+    return {"sections": [{"id": section_id, "label": label} for section_id, label in CASE_360_SECTION_ORDER], "case": fir_summary, "incident": incident, "people": people, "statements": statements, "legal_provisions": {"associations": legal}, "classification": classifications, "police_and_court": organisation, "arrest_section": {"events": arrests}, "chargesheet_section": {"records": chargesheets}, "property_identifiers": property_identifiers, "evidence_section": {"records": evidence, "forensic_events": forensics, "documents": documents, "exhibits": exhibits}, "data_quality": issues, "assurance": assurance, "sources": sources, "overview": overview, "organisation": organisation, "legacy_compatibility": {"generic_entity_routes": "Compatibility-only; not included in the FIR response."}, "legal": legal, "classifications": classifications, "arrests": arrests, "chargesheets": chargesheets, "evidence": evidence, "documents": documents, "exhibits": exhibits, "timeline": timeline, "source_records": sources, "trust_issues": issues, "warnings": ["Record Assurance uses deterministic source-backed checks; it never alters FIR records.", "Synthetic exhibit images are watermarked placeholders and are not operational evidence.", "Case diary, mahazar detail, remand/bail chronology and court-hearing annexures are not represented in authorised synthetic records."]}
 
 
 def related_cases(repository, user, purpose, case_id, source_system_ids, limit=10):
@@ -272,7 +370,7 @@ def related_cases(repository, user, purpose, case_id, source_system_ids, limit=1
 
 def fir_relationship_graph(repository, user, purpose, case_id, source_system_ids, related_limit=10):
     """Build a bounded FIR relationship view from stored records and D-7 facts."""
-    detail = case_360(repository, user, purpose, case_id)
+    detail = case_360(repository, user, purpose, case_id, source_system_ids)
     max_nodes, max_edges = 75, 150
     nodes, edges, node_ids, edge_ids = [], [], set(), set()
     truncated = False

@@ -131,6 +131,8 @@ class CatalystRepositoryPlaceholder(_CatalystPlaceholder):
     def list_case_person_roles(self, case_id, role=None, source_system_ids=None): self._unsupported()
     def list_case_people(self, case_id, source_system_ids=None): self._unsupported()
     def search_case_people_name(self, name, role, source_system_ids, limit): self._unsupported()
+    def list_case_person_statements(self, case_id): self._unsupported()
+    def list_exhibit_custody_events(self, exhibit_id): self._unsupported()
     def find_legal_act(self, act_id): self._unsupported()
     def find_legal_section(self, section_id): self._unsupported()
     def list_legal_acts(self, active_only=True): self._unsupported()

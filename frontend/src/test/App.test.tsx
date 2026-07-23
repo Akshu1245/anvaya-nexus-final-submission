@@ -12,7 +12,7 @@ function mockFoundationFetch(){
   vi.spyOn(globalThis,'fetch').mockImplementation(async input=>{
     const url=String(input)
     if(url.includes('/api/sources')) return new Response(JSON.stringify({request_id:'test',data:[],warnings:[]}),{status:200})
-    return new Response(JSON.stringify({request_id:'test',data:{status:'ok',service:'anvaya-api',environment:'testing',database:'ok'},warnings:[]}),{status:200})
+    return new Response(JSON.stringify({request_id:'test',data:{status:'ok',service:'anvaya-api',environment:'testing',database:'ok',public_demo_enabled:true},warnings:[]}),{status:200})
   })
 }
 
@@ -22,7 +22,7 @@ describe('application shell', () => {
     renderApp()
     expect(screen.getByRole('heading', { name: 'Ask. Discover. Verify. Brief.' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Open ANVAYA demo' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Open public demo' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Open public demo' })).toBeInTheDocument()
     expect(screen.getByText(/no live KSP\/CCTNS connection/i)).toBeInTheDocument()
   })
 

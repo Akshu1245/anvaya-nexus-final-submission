@@ -137,6 +137,8 @@ def generate(repository, config, scale: str = "full", seed: int = DEFAULT_SEED) 
             role_rows.append(("ACCUSED", role_targets["ACCUSED"](case_number), 1))
         if case_number in {1, 8}:
             role_rows.append(("ACCUSED", f"SYN-PER-{((case_number + 19) % counts['persons']) + 1:04d}", 2))
+        if case_number <= 5:
+            role_rows.append(("WITNESS", f"SYN-PER-{((case_number + 23) % counts['persons']) + 1:04d}", 1))
         for role, person_id, sequence in role_rows:
             role_id = f"SYN-CPR-{case_number:04d}-{role[:3]}-{sequence or 0:02d}"
             role_source = _source_record(conn, "CCTNS_REPLICA", role_id, {"case": case_id, "person": person_id, "role": role, "sequence": sequence}, timestamp)
@@ -148,6 +150,44 @@ def generate(repository, config, scale: str = "full", seed: int = DEFAULT_SEED) 
                 "INSERT OR IGNORE INTO entity_edges VALUES (?,?,?,?,?,?,?,?)",
                 (f"SYN-EDGE-ROLE-{case_number:04d}-{role[:3]}-{sequence or 0:02d}", "CASE", case_id, "PERSON", person_id, f"CASE_HAS_{role}", "RECORDED_ASSOCIATION", role_source),
             )
+    # Synthetic complaint / witness statement summaries (not invented operational narratives beyond fixtures).
+    statement_samples = {
+        1: ("COMPLAINT", "Synthetic complaint summary: chain snatching near SYN-STN-01 market road. सिंथेटिक / ಸಿಂಥೆಟಿಕ್ multilingual fixture line."),
+        2: ("WITNESS", "Synthetic witness summary (KN fixture): vehicle seen near crossing."),
+        3: ("WITNESS", "Synthetic witness summary (HI fixture): fraud call reported after SMS."),
+        4: ("COMPLAINT", "Synthetic complaint summary: injury reported after a public altercation."),
+        5: ("WITNESS", "Synthetic witness summary: observed property removal from a locked stall."),
+    }
+    for case_number, (statement_type, body) in statement_samples.items():
+        case_id = f"SYN-CASE-{case_number:04d}"
+        role_name = "WITNESS" if statement_type == "WITNESS" else "COMPLAINANT"
+        role_row = conn.execute(
+            "SELECT id,person_id FROM case_person_roles WHERE case_id=? AND role=? ORDER BY role_sequence,id LIMIT 1",
+            (case_id, role_name),
+        ).fetchone()
+        if not role_row:
+            continue
+        statement_id = f"SYN-STMT-{case_number:04d}-01"
+        sr = _source_record(conn, "CCTNS_REPLICA", statement_id, {"case": case_id, "type": statement_type}, timestamp)
+        try:
+            conn.execute(
+                "INSERT OR IGNORE INTO case_person_statements (id,case_id,case_person_role_id,statement_type,recorded_at,body_text,source_record_id,created_at) VALUES (?,?,?,?,?,?,?,?)",
+                (statement_id, case_id, role_row["id"], statement_type, (now - timedelta(days=case_number)).isoformat(), body, sr, timestamp),
+            )
+        except Exception:
+            pass
+    # Prefer a distinct investigating officer where the employee catalogue allows it.
+    for case_number in range(1, min(counts["cases"], 30) + 1):
+        case_id = f"SYN-CASE-{case_number:04d}"
+        reg = conn.execute("SELECT registering_officer_id FROM cases WHERE id=?", (case_id,)).fetchone()
+        registering = reg["registering_officer_id"] if reg else None
+        io_id = f"SYN-OFF-{(case_number % 7) + 1:02d}"
+        if registering and io_id == registering:
+            io_id = f"SYN-OFF-{((case_number + 2) % 7) + 1:02d}"
+        try:
+            conn.execute("UPDATE cases SET investigating_officer_id=? WHERE id=?", (io_id, case_id))
+        except Exception:
+            pass
     acts = [
         ("SYN-ACT-01", "SYN-ACT-01", "Synthetic property offence act", "Property", 1),
         ("SYN-ACT-02", "SYN-ACT-02", "Synthetic public order act", "PublicOrder", 1),
@@ -283,8 +323,10 @@ def generate(repository, config, scale: str = "full", seed: int = DEFAULT_SEED) 
         eid=f"SYN-ORG-{i:04d}"; sr=_source_record(conn,"CCTNS_REPLICA",eid,{"name":f"Synthetic Organisation {i:04d}"},timestamp)
         conn.execute("INSERT OR IGNORE INTO organisations VALUES (?,?,?,?)",(eid,f"Synthetic Organisation {i:04d}","SYNTHETIC_ENTITY",sr))
     for i in range(1, counts["documents"]+1):
-        eid=f"SYN-DOC-{i:04d}"; case=f"SYN-CASE-{(i%counts['cases'])+1:04d}"; sr=_source_record(conn,"CCTNS_REPLICA",eid,{"case":case,"type":"SYNTHETIC_COMPLAINT"},timestamp)
-        conn.execute("INSERT OR IGNORE INTO documents VALUES (?,?,?,?,?)",(eid,case,"SYNTHETIC_COMPLAINT","AVAILABLE",sr))
+        eid=f"SYN-DOC-{i:04d}"; case=f"SYN-CASE-{(i%counts['cases'])+1:04d}"
+        doc_type=("SYNTHETIC_COMPLAINT","SYNTHETIC_SEIZURE_MEMO","SYNTHETIC_FORENSIC_DISPATCH")[(i-1)%3]
+        sr=_source_record(conn,"CCTNS_REPLICA",eid,{"case":case,"type":doc_type},timestamp)
+        conn.execute("INSERT OR IGNORE INTO documents (id,case_id,document_type,status,source_record_id) VALUES (?,?,?,?,?)",(eid,case,doc_type,"AVAILABLE",sr))
     for kind in ("phones","devices","vehicles"):
         for i in range(1, counts[kind]+1):
             prefix={"phones":"PH","devices":"DEV","vehicles":"VEH"}[kind]; eid=f"SYN-{prefix}-{i:04d}"
@@ -296,6 +338,66 @@ def generate(repository, config, scale: str = "full", seed: int = DEFAULT_SEED) 
     for i in range(1, counts["evidence"]+1):
         eid=f"SYN-EVD-{i:04d}"; case=f"SYN-CASE-{(i%counts['cases'])+1:04d}"; sr=_source_record(conn,"CCTNS_REPLICA",eid,{"case":case},timestamp)
         conn.execute("INSERT OR IGNORE INTO evidence_records VALUES (?,?,?,?,?,?,?)",(eid,case,"SYNTHETIC_ITEM",f"Synthetic evidence {i}","AVAILABLE","RESTRICTED",sr))
+    # Watermarked synthetic exhibits for dossier PDF (1-2 per early cases).
+    from backend.anvaya.services.exhibit_assets import render_synthetic_exhibit_png, sha256_bytes
+    exhibit_kinds=(
+        ("SCENE_SKETCH","Synthetic scene sketch placeholder"),
+        ("SEIZURE_MEMO_SCAN","Synthetic seizure-memo scan placeholder"),
+        ("DEVICE_PHOTO","Synthetic device photograph placeholder"),
+    )
+    for case_number in range(1, min(counts["cases"], 30) + 1):
+        case_id=f"SYN-CASE-{case_number:04d}"
+        evidence_row=conn.execute("SELECT id FROM evidence_records WHERE case_id=? ORDER BY id LIMIT 1",(case_id,)).fetchone()
+        evidence_id=evidence_row["id"] if evidence_row else None
+        for kind_index, (kind, caption) in enumerate(exhibit_kinds[:2 if case_number % 2 else 3], start=1):
+            exhibit_id=f"SYN-EXH-{case_number:04d}-{kind_index:02d}"
+            exhibit_code=f"EXH-{case_number:04d}-{kind_index:02d}"
+            filename=f"{exhibit_code.lower()}.png"
+            blob=render_synthetic_exhibit_png(exhibit_code=exhibit_code, caption=caption, case_id=case_id)
+            digest=sha256_bytes(blob)
+            sr=_source_record(conn,"CCTNS_REPLICA",exhibit_id,{"case":case_id,"exhibit":exhibit_code,"kind":kind,"sha256":digest},timestamp)
+            conn.execute(
+                "INSERT OR IGNORE INTO evidence_exhibits (id,case_id,evidence_id,exhibit_code,filename,mime_type,sha256,byte_size,collected_at,collected_by_ref,chain_status,caption,sensitivity,content_blob,source_record_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (exhibit_id,case_id,evidence_id,exhibit_code,filename,"image/png",digest,len(blob),
+                 (now-timedelta(days=case_number)).isoformat(),f"SYN-OFF-{(case_number-1)%7+1:02d}","CHAIN_RECORDED",
+                 caption,"RESTRICTED",blob,sr,timestamp),
+            )
+            try:
+                conn.execute("UPDATE evidence_exhibits SET exhibit_kind=? WHERE id=?", (kind, exhibit_id))
+            except Exception:
+                pass
+            custody_plan = (
+                ("SEIZED", f"SYN-OFF-{(case_number-1)%7+1:02d}", "SEAL-A"),
+                ("STORED", f"SYN-OFF-{(case_number)%7+1:02d}", "SEAL-B"),
+                ("VERIFIED", f"SYN-OFF-{(case_number+1)%7+1:02d}", "SEAL-C"),
+            )
+            for sequence, (event_type, custodian, seal) in enumerate(custody_plan[:2 + (kind_index % 2)], start=1):
+                custody_id = f"{exhibit_id}-CUST-{sequence:02d}"
+                custody_sr = _source_record(conn, "CCTNS_REPLICA", custody_id, {"exhibit": exhibit_id, "event": event_type}, timestamp)
+                try:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO evidence_custody_events (id,exhibit_id,sequence,event_type,event_at,custodian_ref,seal_ref,source_record_id,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                        (custody_id, exhibit_id, sequence, event_type, (now - timedelta(days=case_number, hours=sequence)).isoformat(), custodian, seal, custody_sr, timestamp),
+                    )
+                except Exception:
+                    pass
+    document_titles={"SYNTHETIC_COMPLAINT":"Synthetic complaint copy","SYNTHETIC_SEIZURE_MEMO":"Synthetic seizure memo","SYNTHETIC_FORENSIC_DISPATCH":"Synthetic forensic dispatch note"}
+    for i in range(1, counts["documents"]+1):
+        doc_id=f"SYN-DOC-{i:04d}"
+        doc_row=conn.execute("SELECT case_id,document_type FROM documents WHERE id=?",(doc_id,)).fetchone()
+        if not doc_row:
+            continue
+        linked_exhibit=None
+        if doc_row["document_type"]=="SYNTHETIC_SEIZURE_MEMO":
+            exhibit_row=conn.execute("SELECT id FROM evidence_exhibits WHERE case_id=? ORDER BY exhibit_code,id LIMIT 1",(doc_row["case_id"],)).fetchone()
+            linked_exhibit=exhibit_row["id"] if exhibit_row else None
+        try:
+            conn.execute(
+                "UPDATE documents SET title=?, issued_at=?, linked_exhibit_id=? WHERE id=?",
+                (f"{document_titles.get(doc_row['document_type'],'Synthetic document')} {i:04d}", (now-timedelta(days=i%40)).isoformat(), linked_exhibit, doc_id),
+            )
+        except Exception:
+            pass
     for i in range(1, counts["forensics"]+1):
         eid=f"SYN-FOR-{i:04d}"; case=f"SYN-CASE-{(i%counts['cases'])+1:04d}"; occurred=(now-timedelta(days=i%90)).isoformat(); sr=_source_record(conn,"FORENSICS_REPLICA",eid,{"case":case},timestamp)
         conn.execute("INSERT OR IGNORE INTO forensic_events VALUES (?,?,?,?,?,?)",(eid,case,"DEVICE_METADATA",occurred,"SYNTHETIC_RESULT",sr))
@@ -321,7 +423,7 @@ def generate(repository, config, scale: str = "full", seed: int = DEFAULT_SEED) 
             conn.execute("INSERT OR IGNORE INTO trust_issues (id,case_id,issue_type,severity,description,source_record_ids_json,status) VALUES (?,?,?,?,?,?,?)",(f"SYN-ISSUE-{story['id']}",case_id,story["type"],"SEEDED",json.dumps(story,sort_keys=True),"[]","OPEN"))
     conn.execute("INSERT OR IGNORE INTO trust_issues (id,case_id,issue_type,severity,description,source_record_ids_json,status) VALUES (?,?,?,?,?,?,?)",("SYN-ISSUE-MISSING-SOURCE","SYN-CASE-0001","missing_source","SEEDED","Synthetic complaint source intentionally absent for later verification tests","[]","OPEN"))
     conn.commit()
-    result={name:repository.table_count(name) for name in ("cases","persons","case_person_roles","legal_acts","legal_sections","case_legal_sections","case_categories","gravity_offences","crime_heads","crime_subheads","case_statuses","states","districts","police_unit_types","police_units","police_ranks","police_designations","police_employees","courts","arrest_surrender_events","arrest_accused_links","chargesheets","aliases","organisations","documents","vehicles","phones","devices","locations","evidence_records","forensic_events","entity_edges","case_dna_features")}
+    result={name:repository.table_count(name) for name in ("cases","persons","case_person_roles","case_person_statements","legal_acts","legal_sections","case_legal_sections","case_categories","gravity_offences","crime_heads","crime_subheads","case_statuses","states","districts","police_unit_types","police_units","police_ranks","police_designations","police_employees","courts","arrest_surrender_events","arrest_accused_links","chargesheets","aliases","organisations","documents","vehicles","phones","devices","locations","evidence_records","evidence_exhibits","evidence_custody_events","forensic_events","entity_edges","case_dna_features")}
     result.update({"seed":seed,"scale":scale,"stories":len(STORIES)})
     return result
 

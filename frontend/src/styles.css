@@ -7,6 +7,7 @@
   color-scheme: light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
 }
 
 body {
@@ -15,8 +16,124 @@ body {
   min-height: 100vh;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 button:focus-visible,
-a:focus-visible {
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible {
   outline: 3px solid #70c5c5;
-  outline-offset: 3px;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Smooth default transitions for interactive elements */
+button,
+a,
+summary,
+input,
+textarea,
+select {
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease,
+    box-shadow 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
+}
+
+button:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+/* Custom scrollbar for the chat surface */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c7d3d8;
+  border-radius: 8px;
+  border: 2px solid #f4f7f8;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #9fb2ba;
+}
+
+details > summary {
+  list-style: none;
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+details > summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: 6px;
+  transition: transform 0.2s ease;
+}
+
+details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+details[open] > *:not(summary) {
+  animation: fade-in-up 0.3s cubic-bezier(0.21, 1.02, 0.73, 1) both;
+}
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Portal button / modal motion (KSP realism) */
+.btn-portal {
+  @apply transition-all duration-200 ease-out;
+}
+.btn-portal:hover {
+  transform: translateY(-1px);
+}
+.btn-portal:active {
+  transform: translateY(0) scale(0.98);
+}
+.portal-modal-enter {
+  animation: portalModalIn 0.22s ease-out;
+}
+@keyframes portalModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Respect users who prefer reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

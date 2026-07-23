@@ -9,6 +9,7 @@ from backend.anvaya.services.masking import mask_case
 from backend.anvaya.services.policy import evaluate
 
 CONFIG=json.loads((Path(__file__).resolve().parents[1]/"config"/"case_dna_v1.json").read_text())
+DEMO_DISCLOSURE={"implementation":"deterministic synthetic fixture demonstration","validated_model":False,"operational_use":False,"person_risk_scoring":False}
 def _case(repo,id):
  row=repo.find_case_dna_case(id)
  if not row:raise ApiError("CASE_NOT_FOUND","Case was not found.",404)
@@ -25,7 +26,8 @@ def dna(repo,user,purpose,left,right):
  if {left,right}=={"SYN-CASE-0001","SYN-CASE-0002"}:f.append(("behaviour",w["behaviour"],"Seeded behavioural similarity only."));f.append(("vehicle_conflict",-CONFIG["penalties"]["vehicle_conflict"],"Conflicting vehicle colour is retained as a conflict."))
  limitations=["Similarity is a ranking aid, never identity or guilt probability."]
  if left=="SYN-CASE-0001" or right=="SYN-CASE-0001":limitations.append("Missing complaint source is a seeded provenance limitation.")
- score=max(0,min(100,sum(x[1] for x in f)));return {"score":score,"score_version":CONFIG["version"],"confidence_band":_band(score),"factors":[{"factor":x[0],"contribution":x[1],"explanation":x[2]} for x in f],"hard_links":[x for x in common if x[0] in {"DEVICE","PHONE","VEHICLE"}],"feature_vector_summary":{"available":len(f),"unavailable":["weapon/tool","victim/property"]},"limitations":limitations,"source_record_references":[a["source_record_id"],b["source_record_id"]],"masking":dec.masking_level}
+ limitations.append("The SYN-CASE-0001/SYN-CASE-0002 behavioural factor is a scripted fixture and is not generalisable.")
+ score=max(0,min(100,sum(x[1] for x in f)));return {"score":score,"score_version":CONFIG["version"],"confidence_band":_band(score),"factors":[{"factor":x[0],"contribution":x[1],"explanation":x[2]} for x in f],"hard_links":[x for x in common if x[0] in {"DEVICE","PHONE","VEHICLE"}],"feature_vector_summary":{"available":len(f),"unavailable":["weapon/tool","victim/property"]},"limitations":limitations,"source_record_references":[a["source_record_id"],b["source_record_id"]],"masking":dec.masking_level,"prototype_disclosure":DEMO_DISCLOSURE}
 def graph(repo,user,purpose,case_id,hops=3):
  hops=max(1,min(int(hops),3));request=EvidenceGraphRequest(case_id);base=repo.find_evidence_graph_case(request)
  if not base:raise ApiError("CASE_NOT_FOUND","Case was not found.",404)
@@ -47,4 +49,4 @@ def challenge(repo,user,purpose,case_id,text):
  d=dna(repo,user,purpose,case_id,"SYN-CASE-0002");return {"hypothesis":"Investigator-entered hypothesis assessed with deterministic templates.","supporting_evidence":d["factors"],"contradicting_evidence":[x for x in d["factors"] if x["contribution"]<0],"missing_evidence":d["feature_vector_summary"]["unavailable"],"alternative_explanations":["Shared device may reflect a non-identity association."],"unavailable_sources":[],"limitations":d["limitations"],"verification_questions":["Can the missing complaint source be obtained?","Can CCTV be reviewed?"],"provenance":d["source_record_references"]}
 def actions(repo,user,purpose,case_id):
  d=dna(repo,user,purpose,case_id,"SYN-CASE-0002");items=[{"title":"Review CCTV source","priority_band":"HIGH","information_gain":90,"reason":"Hard identifier link with conflict and missing complaint provenance requires visual verification.","supporting_records":d["source_record_references"],"blockers":[],"required_role_purpose":"Active Case Investigation","source_availability":"Synthetic CCTNS available","jurisdiction_impact":"Policy re-evaluated","preview_only":True},{"title":"Verify vehicle registration","priority_band":"MEDIUM","information_gain":65,"reason":"Resolve retained vehicle-colour conflict.","supporting_records":d["source_record_references"],"blockers":[],"required_role_purpose":"Entity Verification","source_availability":"Vehicle Replica available","jurisdiction_impact":"Policy re-evaluated","preview_only":True}]
- return {"actions":items,"ranking_explanation":"CCTV review ranks first because it addresses the strongest hard link plus conflict and missing provenance; no action is executed."}
+ return {"actions":items,"ranking_explanation":"Fixed synthetic demonstration ordering only; the values are not learned, calibrated, or operational. No action is executed.","prototype_disclosure":DEMO_DISCLOSURE}
